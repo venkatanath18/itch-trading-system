@@ -1,7 +1,6 @@
 #pragma once
 
 #include <memory>
-#include <type_traits>
 
 #include <gtest/gtest.h>
 
@@ -28,11 +27,13 @@ inline ts::BookSizing test_sizing() {
 
 template <class Book>
 std::unique_ptr<Book> make_book() {
-    if constexpr (std::is_constructible_v<Book, const ts::BookSizing&>) {
-        return std::make_unique<Book>(test_sizing());
-    } else {
-        return std::make_unique<Book>();
-    }
+    return std::make_unique<Book>(test_sizing());
+}
+
+// The reference book grows as needed, so it takes no sizing.
+template <>
+inline std::unique_ptr<ts::ReferenceBook> make_book<ts::ReferenceBook>() {
+    return std::make_unique<ts::ReferenceBook>();
 }
 
 using BookTypes = ::testing::Types<ts::ReferenceBook, FastHashSorted, FastFlatSorted, FastLocalHashSorted, FastHashTick, FastHashTick64>;

@@ -3,10 +3,11 @@
 //   fuzz_parser --random N <seed dir>     N inputs mutated from the seeds
 // Each input is copied into a buffer of exactly its size, so AddressSanitizer
 // catches any read past the end.
+#include <dirent.h>
+
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -73,6 +74,18 @@ std::vector<uint8_t> mutate(std::vector<uint8_t> v, const std::vector<std::vecto
     return v;
 }
 
+std::vector<std::string> files_in(const std::string& dir) {
+    std::vector<std::string> paths;
+    DIR* d = opendir(dir.c_str());
+    if (d == nullptr) return paths;
+    while (const dirent* entry = readdir(d)) {
+        const std::string name = entry->d_name;
+        if (name != "." && name != "..") paths.push_back(dir + "/" + name);
+    }
+    closedir(d);
+    return paths;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -86,8 +99,8 @@ int main(int argc, char** argv) {
         }
     }
     std::vector<std::vector<uint8_t>> seeds;
-    for (const auto& entry : std::filesystem::directory_iterator(dir)) {
-        std::ifstream in(entry.path(), std::ios::binary);
+    for (const std::string& path : files_in(dir)) {
+        std::ifstream in(path, std::ios::binary);
         seeds.emplace_back(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
     if (seeds.empty()) {

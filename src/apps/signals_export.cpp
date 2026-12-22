@@ -95,7 +95,7 @@ public:
           check_out_(check_out), signals_(65536), book_(65536), roles_(65536, -1) {}
 
     void on_stock_directory(const itch::StockDirectory& r) {
-        const std::string symbol(r.stock.view());
+        const std::string symbol = r.stock.str();
         for (size_t i = 0; i < wanted_.size(); ++i) {
             if (wanted_[i] == symbol) {
                 roles_[r.h.locate] = static_cast<int>(i);

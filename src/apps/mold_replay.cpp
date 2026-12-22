@@ -59,10 +59,10 @@ int udp_socket(uint16_t bind_port) {
 
 // The messages kept for re-requests: bytes without their length prefixes.
 struct Store {
-    std::vector<std::byte> bytes;
+    std::vector<Byte> bytes;
     std::vector<uint64_t> start;  // start[i] = offset of message with sequence number i + 1
     uint64_t count() const { return start.size() - 1; }
-    const std::byte* message(uint64_t seq) const { return bytes.data() + start[seq - 1]; }
+    const Byte* message(uint64_t seq) const { return bytes.data() + start[seq - 1]; }
     uint16_t length(uint64_t seq) const { return static_cast<uint16_t>(start[seq] - start[seq - 1]); }
 };
 
@@ -135,7 +135,7 @@ int main(int argc, char** argv) {
     std::atomic<bool> done{false};
     std::atomic<uint64_t> requests{0}, resent_messages{0};
     std::thread server([&] {
-        std::byte buf[64];
+        Byte buf[64];
         uint64_t unused = 0;
         while (!done.load()) {
             pollfd p{request_fd, POLLIN, 0};
@@ -168,7 +168,7 @@ int main(int argc, char** argv) {
 
     // end of session, repeated until the receiver says it's done (or 30 s)
     mold::Header end{kSession, store.count() + 1, mold::kEndOfSession};
-    std::byte end_packet[mold::kHeaderBytes];
+    Byte end_packet[mold::kHeaderBytes];
     mold::write_header(end_packet, end);
     Stopwatch waiting;
     while (!done.load() && waiting.seconds() < 30) {

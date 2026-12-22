@@ -27,7 +27,7 @@ void churn_against_unordered_map() {
         }
         ASSERT_EQ(index.size(), model.size());
     }
-    for (auto [k, v] : model) EXPECT_EQ(index.find(k), v);
+    for (const auto& entry : model) EXPECT_EQ(index.find(entry.first), entry.second);
 }
 
 TEST(HashIndex, MatchesUnorderedMapUnderChurn) { churn_against_unordered_map<HashIndex>(); }

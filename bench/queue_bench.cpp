@@ -52,11 +52,10 @@ struct Message {
 constexpr size_t kCapacity = 1024;
 
 // Same try_push / try_pop interface for every queue.
-struct NewSpsc {
+struct NewSpsc : SpscQueue<Message, kCapacity> {
     static constexpr const char* name = "SPSC ring buffer (this project)";
-    SpscQueue<Message, kCapacity> q;
-    bool push(const Message& m) { return q.try_push(m); }
-    bool pop(Message& m) { return q.try_pop(m); }
+    bool push(const Message& m) { return try_push(m); }
+    bool pop(Message& m) { return try_pop(m); }
 };
 
 struct OldMpmc {
@@ -66,7 +65,7 @@ struct OldMpmc {
     bool pop(Message& m) { return q.dequeue(m); }
 };
 
-struct OldSpsc {
+struct OldSpsc : CacheAlignedNew {  // its indices are alignas(64)
     static constexpr const char* name = "SPSC queue (earlier, MPMC.cpp)";
     legacy::SPSC_queue<Message, kCapacity> q;
     bool push(const Message& m) { return q.enqueue(m); }

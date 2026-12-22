@@ -18,18 +18,17 @@ struct Sink : ts::itch::NullHandler {
     void on_trade(const ts::itch::Trade& m) { sum += m.price; }
     void on_cross_trade(const ts::itch::CrossTrade& m) { sum += m.shares; }
     void on_stock_directory(const ts::itch::StockDirectory& m) { sum += m.round_lot_size; }
-    void on_other(char, const std::byte* m, uint16_t len) { sum += static_cast<uint64_t>(m[len - 1]); }
+    void on_other(char, const ts::Byte* m, uint16_t len) { sum += static_cast<uint64_t>(m[len - 1]); }
 };
 
 }  // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     Sink sink;
-    auto bytes = reinterpret_cast<const std::byte*>(data);
-    auto result = ts::itch::parse(bytes, size, sink);
+    auto result = ts::itch::parse(data, size, sink);
     if (result.offset > size) __builtin_trap();
 
-    ts::itch::Cursor cursor(bytes, size);
+    ts::itch::Cursor cursor(data, size);
     ts::itch::RawMessage m;
     while (cursor.next(m)) sink.sum += m.timestamp() + m.locate();
     if (cursor.offset() > size) __builtin_trap();

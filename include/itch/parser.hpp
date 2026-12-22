@@ -1,13 +1,15 @@
 #pragma once
 
-#include <bit>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 
+#include "common/bits.hpp"
 #include "itch/messages.hpp"
 
-namespace ts::itch {
+namespace ts {
+namespace itch {
 
 // ---- big-endian loads ------------------------------------------------------
 // Each field is copied out of the buffer with memcpy and byte-swapped. Casting
@@ -15,45 +17,43 @@ namespace ts::itch {
 // aliasing and still leave every field big-endian.
 
 template <class T>
-inline T load_be(const std::byte* p) {
+inline T load_be(const Byte* p) {
     T v;
     std::memcpy(&v, p, sizeof(T));
-    if constexpr (std::endian::native == std::endian::little) {
-        if constexpr (sizeof(T) == 2) v = static_cast<T>(__builtin_bswap16(v));
-        if constexpr (sizeof(T) == 4) v = __builtin_bswap32(v);
-        if constexpr (sizeof(T) == 8) v = __builtin_bswap64(v);
-    }
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    v = swap_bytes(v);
+#endif
     return v;
 }
 
-inline uint16_t load_u16(const std::byte* p) { return load_be<uint16_t>(p); }
-inline uint32_t load_u32(const std::byte* p) { return load_be<uint32_t>(p); }
-inline uint64_t load_u64(const std::byte* p) { return load_be<uint64_t>(p); }
-inline uint64_t load_u48(const std::byte* p) {
+inline uint16_t load_u16(const Byte* p) { return load_be<uint16_t>(p); }
+inline uint32_t load_u32(const Byte* p) { return load_be<uint32_t>(p); }
+inline uint64_t load_u64(const Byte* p) { return load_be<uint64_t>(p); }
+inline uint64_t load_u48(const Byte* p) {
     return (uint64_t{load_u16(p)} << 32) | load_u32(p + 2);
 }
-inline char load_char(const std::byte* p) { return static_cast<char>(*p); }
+inline char load_char(const Byte* p) { return static_cast<char>(*p); }
 
 template <size_t N>
-inline std::array<char, N> load_chars(const std::byte* p) {
+inline std::array<char, N> load_chars(const Byte* p) {
     std::array<char, N> a;
     std::memcpy(a.data(), p, N);
     return a;
 }
 
-inline Symbol load_symbol(const std::byte* p) { return Symbol{load_chars<8>(p)}; }
+inline Symbol load_symbol(const Byte* p) { return Symbol{load_chars<8>(p)}; }
 
 // ---- decoders: m points at the type byte, the length is already checked ----
 
-inline Header decode_header(const std::byte* m) {
+inline Header decode_header(const Byte* m) {
     return Header{load_char(m), load_u16(m + 1), load_u16(m + 3), load_u48(m + 5)};
 }
 
-inline SystemEvent decode_system_event(const std::byte* m) {
+inline SystemEvent decode_system_event(const Byte* m) {
     return SystemEvent{decode_header(m), load_char(m + 11)};
 }
 
-inline StockDirectory decode_stock_directory(const std::byte* m) {
+inline StockDirectory decode_stock_directory(const Byte* m) {
     StockDirectory r;
     r.h = decode_header(m);
     r.stock = load_symbol(m + 11);
@@ -73,11 +73,11 @@ inline StockDirectory decode_stock_directory(const std::byte* m) {
     return r;
 }
 
-inline TradingAction decode_trading_action(const std::byte* m) {
+inline TradingAction decode_trading_action(const Byte* m) {
     return TradingAction{decode_header(m), load_symbol(m + 11), load_char(m + 19), load_chars<4>(m + 21)};
 }
 
-inline AddOrder decode_add(const std::byte* m, bool with_mpid) {
+inline AddOrder decode_add(const Byte* m, bool with_mpid) {
     AddOrder r;
     r.h = decode_header(m);
     r.ref = load_u64(m + 11);
@@ -89,34 +89,34 @@ inline AddOrder decode_add(const std::byte* m, bool with_mpid) {
     return r;
 }
 
-inline OrderExecuted decode_executed(const std::byte* m) {
+inline OrderExecuted decode_executed(const Byte* m) {
     return OrderExecuted{decode_header(m), load_u64(m + 11), load_u32(m + 19), load_u64(m + 23)};
 }
 
-inline OrderExecutedWithPrice decode_executed_with_price(const std::byte* m) {
+inline OrderExecutedWithPrice decode_executed_with_price(const Byte* m) {
     return OrderExecutedWithPrice{decode_header(m), load_u64(m + 11), load_u32(m + 19),
                                   load_u64(m + 23), load_char(m + 31), load_u32(m + 32)};
 }
 
-inline OrderCancel decode_cancel(const std::byte* m) {
+inline OrderCancel decode_cancel(const Byte* m) {
     return OrderCancel{decode_header(m), load_u64(m + 11), load_u32(m + 19)};
 }
 
-inline OrderDelete decode_delete(const std::byte* m) {
+inline OrderDelete decode_delete(const Byte* m) {
     return OrderDelete{decode_header(m), load_u64(m + 11)};
 }
 
-inline OrderReplace decode_replace(const std::byte* m) {
+inline OrderReplace decode_replace(const Byte* m) {
     return OrderReplace{decode_header(m), load_u64(m + 11), load_u64(m + 19), load_u32(m + 27),
                         load_u32(m + 31)};
 }
 
-inline Trade decode_trade(const std::byte* m) {
+inline Trade decode_trade(const Byte* m) {
     return Trade{decode_header(m), load_u64(m + 11), load_char(m + 19), load_u32(m + 20),
                  load_symbol(m + 24),   load_u32(m + 32), load_u64(m + 36)};
 }
 
-inline CrossTrade decode_cross_trade(const std::byte* m) {
+inline CrossTrade decode_cross_trade(const Byte* m) {
     return CrossTrade{decode_header(m), load_u64(m + 11), load_symbol(m + 19), load_u32(m + 27),
                       load_u64(m + 31), load_char(m + 39)};
 }
@@ -138,7 +138,7 @@ struct NullHandler {
     void on_trade(const Trade&) {}
     void on_cross_trade(const CrossTrade&) {}
     // every other type, known or not, skipped by its length
-    void on_other(char /*type*/, const std::byte* /*m*/, uint16_t /*len*/) {}
+    void on_other(char /*type*/, const Byte* /*m*/, uint16_t /*len*/) {}
 };
 
 enum class Status : uint8_t {
@@ -158,12 +158,12 @@ inline const char* to_string(Status s) {
     return "?";
 }
 
-inline constexpr uint16_t kHeaderLength = 11;
+constexpr uint16_t kHeaderLength = 11;
 
 // Decode one message (m points at its type byte, len bytes are readable)
 // and call the handler.
 template <class Handler>
-inline Status dispatch(const std::byte* m, uint16_t len, Handler& h) {
+inline Status dispatch(const Byte* m, uint16_t len, Handler& h) {
     const char type = load_char(m);
     switch (type) {
         case 'A':
@@ -226,7 +226,7 @@ inline Status dispatch(const std::byte* m, uint16_t len, Handler& h) {
 
 // One framed message: a pointer to its type byte and its length.
 struct RawMessage {
-    const std::byte* data = nullptr;
+    const Byte* data = nullptr;
     uint16_t len = 0;
 
     char type() const { return load_char(data); }
@@ -237,7 +237,7 @@ struct RawMessage {
 // Walks a buffer of length-prefixed messages without copying them.
 class Cursor {
 public:
-    Cursor(const std::byte* data, size_t size) : data_(data), size_(size) {}
+    Cursor(const Byte* data, size_t size) : data_(data), size_(size) {}
 
     // The next message, or false at the end of the buffer or at a framing error.
     bool next(RawMessage& out) {
@@ -266,7 +266,7 @@ public:
     void fail(Status s) { status_ = s; }
 
 private:
-    const std::byte* data_;
+    const Byte* data_;
     size_t size_;
     size_t pos_ = 0;
     Status status_ = Status::Ok;
@@ -280,7 +280,7 @@ struct ParseResult {
 
 // Decode every message in the buffer, stopping at the first error.
 template <class Handler>
-inline ParseResult parse(const std::byte* data, size_t size, Handler& h) {
+inline ParseResult parse(const Byte* data, size_t size, Handler& h) {
     Cursor cursor(data, size);
     RawMessage m;
     ParseResult r;
@@ -298,4 +298,5 @@ inline ParseResult parse(const std::byte* data, size_t size, Handler& h) {
     return r;
 }
 
-}  // namespace ts::itch
+}  // namespace itch
+}  // namespace ts

@@ -95,10 +95,7 @@ int run(const Options& o, const std::vector<StockParams>& params) {
     cfg.latency = static_cast<Timestamp>(o.latency_us * 1000);
 
     if (o.pin >= 0) pin_this_thread(o.pin);
-    Log log = [&] {
-        if constexpr (std::is_same_v<Log, ThreadedLog>) return Log(o.log, o.pin >= 0 ? o.pin + 1 : -1);
-        else return Log(o.log);
-    }();
+    Log log(o.log, o.pin >= 0 ? o.pin + 1 : -1);
     auto system = std::make_unique<TradingSystem<Book, Log, Measure>>(cfg, sizing, log);
     itch::MessageSource source(o.itch);
 
@@ -141,7 +138,7 @@ int run(const Options& o, const std::vector<StockParams>& params) {
          << log.hash() << std::dec << ',' << log.records() << ',' << fixed(seconds, 2) << ',' << log.full_waits()
          << ',' << counts.dropped << '\n';
 
-    if constexpr (Measure) {
+    if (Measure) {
         if (!o.latency_csv.empty()) {
             std::ofstream lat(o.latency_csv, std::ios::app);
             const StageLatency& l = system->latency();
@@ -196,15 +193,15 @@ int report(const std::string& runs_path, const std::string& stocks_path, const s
         if (f.size() >= 8) stock_rows[f[0]].push_back(f);
     }
     std::map<std::string, std::vector<std::vector<std::string>>> latest_stocks;
-    for (auto& [label, rows] : stock_rows) {
+    for (auto& entry : stock_rows) {
         // the last block of rows written for this label
         std::map<std::string, std::vector<std::string>> by_symbol;
         std::vector<std::string> symbols;
-        for (auto& r : rows) {
+        for (auto& r : entry.second) {
             if (!by_symbol.count(r[1])) symbols.push_back(r[1]);
             by_symbol[r[1]] = r;
         }
-        for (auto& s : symbols) latest_stocks[label].push_back(by_symbol[s]);
+        for (auto& s : symbols) latest_stocks[entry.first].push_back(by_symbol[s]);
     }
 
     std::ofstream out(out_path);
@@ -325,10 +322,11 @@ int latency_report(const std::string& latency_path, const std::string& runs_path
         << machine_description() << "- Timer overhead: two back-to-back counter reads differ by "
         << fixed(timer_overhead_ns(), 1) << " ns on average; every stage below includes about that much\n\n"
         << "| Stage | Samples per run | Median | 99% | 99.9% | Max | Mean |\n|---|---:|---:|---:|---:|---:|---:|\n";
-    for (const auto& [key, label] : stages) {
+    for (const auto& stage : stages) {
+        const std::string& key = stage.first;
         if (!by_stage.count(key)) continue;
         const auto& rows = by_stage[key];
-        out << "| " << label << " | " << with_commas(counts[key]) << " | " << cell(rows, 1) << " | " << cell(rows, 2)
+        out << "| " << stage.second << " | " << with_commas(counts[key]) << " | " << cell(rows, 1) << " | " << cell(rows, 2)
             << " | " << cell(rows, 3) << " | " << cell(rows, 4) << " | " << cell(rows, 0) << " |\n";
     }
     if (seconds.count("base")) {

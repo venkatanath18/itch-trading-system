@@ -2,7 +2,8 @@
 
 #include "itch/messages.hpp"
 
-namespace ts::itch {
+namespace ts {
+namespace itch {
 
 // The stages of the day, from System Event messages:
 //   O start of messages, S start of system hours, Q start of market hours,
@@ -24,4 +25,5 @@ private:
     bool regular_ = false;
 };
 
-}  // namespace ts::itch
+}  // namespace itch
+}  // namespace ts

@@ -1,16 +1,27 @@
 // Every risk rule at its limit and one step past it, and the kill switch.
 #include <gtest/gtest.h>
 
+#include <type_traits>
+#include <utility>
+
 #include "risk/risk_gate.hpp"
 
 using namespace ts;
 
 namespace {
 
-// Nothing but RiskGate can put an order on the wire.
+// Nothing but RiskGate can put an order on the wire. The first overload only
+// exists if calling g.send() compiles; otherwise the second one is picked.
 template <class G>
-concept CanSendDirectly = requires(G g, OrderIntent o) { g.send(o, Timestamp{}); };
-static_assert(!CanSendDirectly<OrderGateway>, "the gateway must only be reachable through RiskGate");
+auto can_send(int) -> decltype(std::declval<G&>().send(OrderIntent{}, Timestamp{}), std::true_type{});
+template <class G>
+std::false_type can_send(...);
+
+struct OpenGateway {
+    void send(const OrderIntent&, Timestamp) {}
+};
+static_assert(decltype(can_send<OpenGateway>(0))::value, "the check must see a public send()");
+static_assert(!decltype(can_send<OrderGateway>(0))::value, "the gateway must only be reachable through RiskGate");
 
 constexpr Locate kStock = 1;
 

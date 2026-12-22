@@ -24,10 +24,10 @@ namespace {
 
 // How far from the best price on its own side an order arrives or leaves,
 // in ticks. Decides the width of a price array around the best.
+constexpr std::array<int64_t, 13> kEdges = {{0, 1, 2, 3, 4, 5, 10, 20, 50, 100, 200, 500, 1000}};
+
 class DistanceHistogram {
 public:
-    static constexpr std::array<int64_t, 13> kEdges = {0, 1, 2, 3, 4, 5, 10, 20, 50, 100, 200, 500, 1000};
-
     void record(const TopOfBook& top, Side side, Price price) {
         const bool empty = side == Side::Buy ? top.bid_shares == 0 : top.ask_shares == 0;
         if (empty) {
@@ -114,7 +114,7 @@ public:
     }
 
     void on_stock_directory(const itch::StockDirectory& r) {
-        symbols_[r.h.locate] = std::string(r.stock.view());
+        symbols_[r.h.locate] = r.stock.str();
         if (symbols_[r.h.locate] == snapshot_symbol_) snapshot_locate_ = r.h.locate;
     }
 

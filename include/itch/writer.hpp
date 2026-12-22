@@ -2,18 +2,19 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <string_view>
+#include <string>
 #include <vector>
 
 #include "common/types.hpp"
 
-namespace ts::itch {
+namespace ts {
+namespace itch {
 
 // Builds ITCH 5.0 messages byte by byte, each with its 2-byte length prefix.
 // For tests, scenarios and fuzz seeds; it allocates, so never on the hot path.
 class Writer {
 public:
-    const std::vector<std::byte>& bytes() const { return buf_; }
+    const std::vector<Byte>& bytes() const { return buf_; }
     void clear() { buf_.clear(); }
 
     void system_event(Timestamp ts, char code) {
@@ -21,7 +22,7 @@ public:
         ch(code);
     }
 
-    void stock_directory(Locate locate, Timestamp ts, std::string_view symbol,
+    void stock_directory(Locate locate, Timestamp ts, const std::string& symbol,
                          uint32_t round_lot = 100) {
         begin('R', locate, ts, 39);
         sym(symbol);
@@ -41,7 +42,7 @@ public:
         ch('N');
     }
 
-    void trading_action(Locate locate, Timestamp ts, std::string_view symbol, char state) {
+    void trading_action(Locate locate, Timestamp ts, const std::string& symbol, char state) {
         begin('H', locate, ts, 25);
         sym(symbol);
         ch(state);
@@ -50,7 +51,7 @@ public:
     }
 
     void add(Locate locate, Timestamp ts, OrderRef ref, Side side, Qty shares, Price price,
-             std::string_view symbol = "TEST") {
+             const std::string& symbol = "TEST") {
         begin('A', locate, ts, 36);
         u64(ref);
         ch(side == Side::Buy ? 'B' : 'S');
@@ -60,7 +61,7 @@ public:
     }
 
     void add_mpid(Locate locate, Timestamp ts, OrderRef ref, Side side, Qty shares, Price price,
-                  std::string_view mpid, std::string_view symbol = "TEST") {
+                  const std::string& mpid, const std::string& symbol = "TEST") {
         begin('F', locate, ts, 40);
         u64(ref);
         ch(side == Side::Buy ? 'B' : 'S');
@@ -108,7 +109,7 @@ public:
     }
 
     void trade(Locate locate, Timestamp ts, Qty shares, Price price, uint64_t match,
-               std::string_view symbol = "TEST") {
+               const std::string& symbol = "TEST") {
         begin('P', locate, ts, 44);
         u64(0);
         ch('B');
@@ -119,7 +120,7 @@ public:
     }
 
     void cross_trade(Locate locate, Timestamp ts, uint64_t shares, Price price, uint64_t match,
-                     char cross_type, std::string_view symbol = "TEST") {
+                     char cross_type, const std::string& symbol = "TEST") {
         begin('Q', locate, ts, 40);
         u64(shares);
         sym(symbol);
@@ -129,7 +130,7 @@ public:
     }
 
     // Any message as raw bytes after the header, e.g. a type we don't decode.
-    void raw(char type, Locate locate, Timestamp ts, std::string_view body) {
+    void raw(char type, Locate locate, Timestamp ts, const std::string& body) {
         begin(type, locate, ts, static_cast<uint16_t>(11 + body.size()));
         for (char c : body) ch(c);
     }
@@ -144,24 +145,25 @@ private:
         u32(static_cast<uint32_t>(ts));
     }
 
-    void ch(char c) { buf_.push_back(static_cast<std::byte>(c)); }
+    void ch(char c) { buf_.push_back(static_cast<Byte>(c)); }
     void u16(uint16_t v) {
-        for (int s = 8; s >= 0; s -= 8) buf_.push_back(static_cast<std::byte>((v >> s) & 0xFF));
+        for (int s = 8; s >= 0; s -= 8) buf_.push_back(static_cast<Byte>((v >> s) & 0xFF));
     }
     void u32(uint32_t v) {
-        for (int s = 24; s >= 0; s -= 8) buf_.push_back(static_cast<std::byte>((v >> s) & 0xFF));
+        for (int s = 24; s >= 0; s -= 8) buf_.push_back(static_cast<Byte>((v >> s) & 0xFF));
     }
     void u64(uint64_t v) {
-        for (int s = 56; s >= 0; s -= 8) buf_.push_back(static_cast<std::byte>((v >> s) & 0xFF));
+        for (int s = 56; s >= 0; s -= 8) buf_.push_back(static_cast<Byte>((v >> s) & 0xFF));
     }
-    void sym(std::string_view s) {
+    void sym(const std::string& s) {
         for (size_t i = 0; i < 8; ++i) ch(i < s.size() ? s[i] : ' ');
     }
-    void sym4(std::string_view s) {
+    void sym4(const std::string& s) {
         for (size_t i = 0; i < 4; ++i) ch(i < s.size() ? s[i] : ' ');
     }
 
-    std::vector<std::byte> buf_;
+    std::vector<Byte> buf_;
 };
 
-}  // namespace ts::itch
+}  // namespace itch
+}  // namespace ts

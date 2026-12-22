@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <string>
 
+#include "common/types.hpp"
+
 namespace ts {
 
 // Reads a file in large chunks into one buffer that is reused, so the code
@@ -20,7 +22,7 @@ public:
     // has nothing left to read.
     bool fill();
 
-    const std::byte* data() const { return buffer_; }
+    const Byte* data() const { return buffer_; }
     size_t size() const { return size_; }
     void consume(size_t n) { consumed_ = n; }
 
@@ -29,7 +31,7 @@ public:
 
 private:
     int fd_ = -1;
-    std::byte* buffer_ = nullptr;
+    Byte* buffer_ = nullptr;
     size_t capacity_ = 0;
     size_t chunk_ = 0;
     size_t size_ = 0;

@@ -23,7 +23,7 @@ ChunkedReader::ChunkedReader(const std::string& path, size_t chunk_bytes) : chun
 
     // room for one chunk plus the longest possible leftover message
     capacity_ = chunk_ + 65536 + 2;
-    buffer_ = static_cast<std::byte*>(std::malloc(capacity_));
+    buffer_ = static_cast<Byte*>(std::malloc(capacity_));
     if (buffer_ == nullptr) throw std::runtime_error("out of memory for the read buffer");
     std::memset(buffer_, 0, capacity_);  // fault every page in now, not during processing
 }

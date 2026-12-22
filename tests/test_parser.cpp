@@ -38,16 +38,16 @@ struct Recorder : NullHandler {
     void on_replace(const OrderReplace& m) { replace = m; types.push_back('U'); }
     void on_trade(const Trade& m) { trade = m; types.push_back('P'); }
     void on_cross_trade(const CrossTrade& m) { cross = m; types.push_back('Q'); }
-    void on_other(char type, const std::byte*, uint16_t) { types.push_back(type); }
+    void on_other(char type, const Byte*, uint16_t) { types.push_back(type); }
 };
 
-ParseResult parse_all(const std::vector<std::byte>& bytes, Recorder& r) {
+ParseResult parse_all(const std::vector<Byte>& bytes, Recorder& r) {
     return parse(bytes.data(), bytes.size(), r);
 }
 
-std::vector<std::byte> bytes_of(std::initializer_list<int> values) {
-    std::vector<std::byte> out;
-    for (int v : values) out.push_back(static_cast<std::byte>(v));
+std::vector<Byte> bytes_of(std::initializer_list<int> values) {
+    std::vector<Byte> out;
+    for (int v : values) out.push_back(static_cast<Byte>(v));
     return out;
 }
 
@@ -88,7 +88,7 @@ TEST(Parser, AddOrderFromLiteralBytes) {
     EXPECT_EQ(r.add.ref, 0xABCDEFu);
     EXPECT_EQ(r.add.side, Side::Buy);
     EXPECT_EQ(r.add.shares, 100u);
-    EXPECT_EQ(r.add.stock.view(), "AAPL");
+    EXPECT_EQ(r.add.stock.str(), "AAPL");
     EXPECT_EQ(r.add.price, 1234500u);
 
     Writer w;
@@ -111,7 +111,7 @@ TEST(Parser, StockDirectory) {
     Recorder r;
     ASSERT_EQ(parse_all(w.bytes(), r).status, Status::Ok);
     EXPECT_EQ(r.directory.h.locate, 7);
-    EXPECT_EQ(r.directory.stock.view(), "MSFT");
+    EXPECT_EQ(r.directory.stock.str(), "MSFT");
     EXPECT_EQ(r.directory.market_category, 'Q');
     EXPECT_EQ(r.directory.round_lot_size, 100u);
     EXPECT_EQ(r.directory.authenticity, 'P');
@@ -122,7 +122,7 @@ TEST(Parser, TradingAction) {
     w.trading_action(9, kTs, "INTC", 'H');
     Recorder r;
     ASSERT_EQ(parse_all(w.bytes(), r).status, Status::Ok);
-    EXPECT_EQ(r.action.stock.view(), "INTC");
+    EXPECT_EQ(r.action.stock.str(), "INTC");
     EXPECT_EQ(r.action.state, 'H');
 }
 
@@ -181,7 +181,7 @@ TEST(Parser, Trades) {
     EXPECT_EQ(r.trade.shares, 500u);
     EXPECT_EQ(r.trade.price, 123400u);
     EXPECT_EQ(r.trade.match, 31u);
-    EXPECT_EQ(r.trade.stock.view(), "QQQ");
+    EXPECT_EQ(r.trade.stock.str(), "QQQ");
     EXPECT_EQ(r.cross.shares, 1'000'000'000'000ull);
     EXPECT_EQ(r.cross.price, 123500u);
     EXPECT_EQ(r.cross.cross_type, 'C');
@@ -216,7 +216,7 @@ TEST(Parser, RejectsBadSide) {
     Writer w;
     w.add(1, kTs, 1, Side::Buy, 100, 100);
     auto bytes = w.bytes();
-    bytes[2 + 19] = static_cast<std::byte>('Z');
+    bytes[2 + 19] = static_cast<Byte>('Z');
     Recorder r;
     EXPECT_EQ(parse_all(bytes, r).status, Status::BadField);
 }
@@ -236,7 +236,7 @@ TEST(Parser, TruncatedInputNeverReadsPastTheEnd) {
     ASSERT_EQ(full.size(), boundaries.back());
 
     for (size_t n = 0; n <= full.size(); ++n) {
-        auto buf = std::make_unique<std::byte[]>(n == 0 ? 1 : n);
+        auto buf = std::make_unique<Byte[]>(n == 0 ? 1 : n);
         std::copy(full.begin(), full.begin() + static_cast<long>(n), buf.get());
         Recorder r;
         auto result = parse(buf.get(), n, r);

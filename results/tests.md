@@ -5,7 +5,7 @@ on a synthetic day, the fuzz smoke test and (outside the sanitizer builds) the n
 
 | Configuration | Result |
 |---|---|
-| debug | 100% tests passed out of 172 |
-| release | 100% tests passed out of 172 |
-| asan | 100% tests passed out of 171 |
-| tsan | 100% tests passed out of 171 |
+| debug | 100% tests passed out of 173 |
+| release | 100% tests passed out of 173 |
+| asan | 100% tests passed out of 172 |
+| tsan | 100% tests passed out of 172 |

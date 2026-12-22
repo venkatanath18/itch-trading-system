@@ -11,7 +11,8 @@
 //   sigma  volatility of the mid-price, dollars per square root of a second
 //   k      how fast the arrival of market orders falls with distance from the
 //          mid: rate(delta) = A exp(-k delta), k per dollar
-namespace ts::as {
+namespace ts {
+namespace as {
 
 struct Params {
     double gamma = 0;
@@ -55,4 +56,5 @@ inline Quotes quotes(double reservation, double spread, Price best_bid, Price be
     return q;
 }
 
-}  // namespace ts::as
+}  // namespace as
+}  // namespace ts

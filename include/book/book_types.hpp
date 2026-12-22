@@ -11,7 +11,8 @@ struct LevelInfo {
     Price price = 0;
     uint64_t shares = 0;
     uint32_t orders = 0;
-    bool operator==(const LevelInfo&) const = default;
+
+    bool operator==(const LevelInfo& o) const { return price == o.price && shares == o.shares && orders == o.orders; }
 };
 
 // Best bid and ask with the shares at each; shares are 0 when a side is empty.
@@ -22,7 +23,9 @@ struct TopOfBook {
     uint64_t ask_shares = 0;
 
     bool two_sided() const { return bid_shares > 0 && ask_shares > 0; }
-    bool operator==(const TopOfBook&) const = default;
+    bool operator==(const TopOfBook& o) const {
+        return bid == o.bid && bid_shares == o.bid_shares && ask == o.ask && ask_shares == o.ask_shares;
+    }
 };
 
 // Turns decoded ITCH messages into calls on a book (either implementation).

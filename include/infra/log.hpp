@@ -1,6 +1,5 @@
 #pragma once
 
-#include <charconv>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -54,9 +53,27 @@ struct LogRecord {
     int64_t value2 = 0;     // Mark, Kill: equity
 };
 
-inline constexpr const char* kLogHeader = "seq,time,kind,locate,side,id,old_id,price,qty,remaining,code,value,value2\n";
+constexpr const char* kLogHeader = "seq,time,kind,locate,side,id,old_id,price,qty,remaining,code,value,value2\n";
 
-inline constexpr size_t kLineMax = 256;  // the longest line is about 190 characters
+constexpr size_t kLineMax = 256;  // the longest line is about 190 characters
+
+// Write v in decimal, stopping at end; returns the position after the last digit.
+inline char* write_unsigned(char* p, const char* end, uint64_t v) {
+    char digits[20];  // the longest uint64_t, last digit first
+    int n = 0;
+    do {
+        digits[n++] = static_cast<char>('0' + v % 10);
+        v /= 10;
+    } while (v != 0);
+    while (n > 0 && p < end) *p++ = digits[--n];
+    return p;
+}
+
+inline char* write_signed(char* p, const char* end, int64_t v) {
+    if (v >= 0) return write_unsigned(p, end, static_cast<uint64_t>(v));
+    if (p < end) *p++ = '-';
+    return write_unsigned(p, end, 0 - static_cast<uint64_t>(v));  // also right for INT64_MIN
+}
 
 // The CSV line for a record; returns its length. buf holds kLineMax bytes;
 // every write is checked against the end.
@@ -66,8 +83,8 @@ inline size_t format(const LogRecord& r, char* buf) {
     auto put = [&](char c) {
         if (p < end) *p++ = c;
     };
-    auto num = [&](auto v) {
-        p = std::to_chars(p, end, v).ptr;
+    auto num = [&](uint64_t v) {
+        p = write_unsigned(p, end, v);
         put(',');
     };
     num(r.seq);
@@ -82,9 +99,10 @@ inline size_t format(const LogRecord& r, char* buf) {
     num(r.price);
     num(r.qty);
     num(r.remaining);
-    num(static_cast<unsigned>(r.code));
-    num(r.value);
-    p = std::to_chars(p, end, r.value2).ptr;
+    num(r.code);
+    p = write_signed(p, end, r.value);
+    put(',');
+    p = write_signed(p, end, r.value2);
     put('\n');
     return static_cast<size_t>(p - buf);
 }
@@ -168,7 +186,8 @@ private:
 // flushes()) and at the end.
 class InlineLog {
 public:
-    explicit InlineLog(const std::string& path) : writer_(path) {}
+    // takes a core like ThreadedLog, but has no second thread to pin
+    explicit InlineLog(const std::string& path, int /*core*/ = -1) : writer_(path) {}
     void write(const LogRecord& r) { writer_.write(r); }
     void finish() { writer_.flush(); }
     uint64_t hash() const { return writer_.hash(); }

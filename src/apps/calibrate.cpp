@@ -73,7 +73,7 @@ public:
 
     void on_stock_directory(const itch::StockDirectory& r) {
         for (size_t i = 0; i < stocks_.size(); ++i) {
-            if (stocks_[i].symbol == r.stock.view()) {
+            if (stocks_[i].symbol == r.stock.str()) {
                 stocks_[i].locate = r.h.locate;
                 index_[r.h.locate] = static_cast<int>(i);
             }

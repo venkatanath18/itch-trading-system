@@ -11,7 +11,7 @@
 // to about 9:50 between the session events. A reference book follows the
 // stream so that new orders never cross the other side, executions take the
 // front of the best level, and some hidden trades go through the best price.
-inline std::vector<std::byte> synthetic_day(uint64_t seed, int events = 20000) {
+inline std::vector<ts::Byte> synthetic_day(uint64_t seed, int events = 20000) {
     using namespace ts;
     itch::Writer w;
     ReferenceBook book(4);

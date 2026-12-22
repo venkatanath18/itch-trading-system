@@ -45,7 +45,7 @@ For each stage:
 in CI, before any trading code exists.
 
 **Build**
-- A CMake project in C++20 with four build types: Debug, Release,
+- A CMake project in C++14 with four build types: Debug, Release,
   AddressSanitizer + UndefinedBehaviorSanitizer, and ThreadSanitizer.
 - A test framework (GoogleTest or Catch2) and a benchmark harness (Google
   Benchmark, or your own loop around a cycle counter).

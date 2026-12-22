@@ -6,7 +6,8 @@
 #include "common/chunked_reader.hpp"
 #include "itch/parser.hpp"
 
-namespace ts::itch {
+namespace ts {
+namespace itch {
 
 // The day's messages one at a time, read from the file in large chunks.
 // A message stays valid until the next call to next().
@@ -39,7 +40,7 @@ private:
 // The same interface over bytes already in memory (tests, synthetic days).
 class BufferSource {
 public:
-    BufferSource(const std::byte* data, size_t size) : cursor_(data, size) {}
+    BufferSource(const Byte* data, size_t size) : cursor_(data, size) {}
     bool next(RawMessage& m) { return cursor_.next(m); }
 
 private:
@@ -59,4 +60,5 @@ uint64_t replay_file(const std::string& path, Handler& h) {
     return n;
 }
 
-}  // namespace ts::itch
+}  // namespace itch
+}  // namespace ts

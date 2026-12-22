@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <memory>
 #include <thread>
 
 #include "infra/spsc_queue.hpp"
@@ -18,6 +20,15 @@ TEST(SpscQueue, FullAndEmpty) {
     }
     EXPECT_FALSE(q.try_pop(v));
     EXPECT_TRUE(q.empty());
+}
+
+// On the heap too, the two indices must not share a cache line.
+TEST(SpscQueue, HeapAllocationIsCacheAligned) {
+    std::unique_ptr<SpscQueue<int, 4>> queues[8];
+    for (auto& q : queues) {
+        q = std::make_unique<SpscQueue<int, 4>>();
+        EXPECT_EQ(reinterpret_cast<uintptr_t>(q.get()) % kCacheLine, 0u);
+    }
 }
 
 // Two threads, a million values: everything arrives, once, in order.

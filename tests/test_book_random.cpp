@@ -15,7 +15,7 @@ template <class Book>
 class RandomBookTest : public ::testing::Test {};
 
 using FastTypes = ::testing::Types<FastHashSorted, FastFlatSorted, FastLocalHashSorted, FastHashTick, FastHashTick64>;
-TYPED_TEST_SUITE(RandomBookTest, FastTypes);
+TYPED_TEST_SUITE(RandomBookTest, FastTypes, );
 
 template <class A, class B>
 void expect_same_side(const A& a, const B& b, Locate locate, Side side, uint64_t step) {

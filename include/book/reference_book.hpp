@@ -142,13 +142,13 @@ public:
         size_t counted = 0;
         for (size_t locate = 0; locate < books_.size(); ++locate) {
             const Book& b = books_[locate];
-            for (const auto& [price, level] : b.bids) {
-                if (!check_level(static_cast<Locate>(locate), Side::Buy, price, why)) return false;
-                counted += level.fifo.size();
+            for (const auto& entry : b.bids) {
+                if (!check_level(static_cast<Locate>(locate), Side::Buy, entry.first, why)) return false;
+                counted += entry.second.fifo.size();
             }
-            for (const auto& [price, level] : b.asks) {
-                if (!check_level(static_cast<Locate>(locate), Side::Sell, price, why)) return false;
-                counted += level.fifo.size();
+            for (const auto& entry : b.asks) {
+                if (!check_level(static_cast<Locate>(locate), Side::Sell, entry.first, why)) return false;
+                counted += entry.second.fifo.size();
             }
         }
         if (counted != orders_.size()) return fail(why, "orders in levels differ from orders in the map");

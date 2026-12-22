@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/venkatanath18/itch-trading-system/actions/workflows/ci.yml/badge.svg)](https://github.com/venkatanath18/itch-trading-system/actions/workflows/ci.yml)
 
-A trading system in C++20 that goes from an exchange's raw market data to an
+A trading system in C++14 that goes from an exchange's raw market data to an
 order, run on a full day of real Nasdaq data: 268,744,780 TotalView-ITCH 5.0
 messages from 30 December 2019. It parses the binary feed, keeps a per-order
 book for every stock, computes an order-flow signal, quotes a market-making
@@ -40,7 +40,7 @@ so the latency percentiles below are coarse; see Limitations.
 | A message that leads to an order, end to end | **333 ns median, 658 ns mean**, from before decoding to the order handed to the exchange | [latency.md](results/latency.md) |
 | Memory allocations during the day's run | **0** | [allocations.md](results/allocations.md) |
 | Determinism | two runs, and a run with the log on a second thread, write the **same log** (hash `7cb837c2034cdace`) | [strategy.md](results/strategy.md) |
-| Tests | 172 tests pass in Debug and Release, 171 under ASan + UBSan and under TSan | [tests.md](results/tests.md) |
+| Tests | 173 tests pass in Debug and Release, 172 under ASan + UBSan and under TSan | [tests.md](results/tests.md) |
 | Stretch: the feed over UDP | 10,000,000 messages as MoldUDP64 with 0.1% of packets dropped: all 253 gaps found and filled, the result **identical to the file** | [network.md](results/network.md) |
 
 ## What the day showed
@@ -165,7 +165,7 @@ has the stages, their checks and their status.
 
 ## Reproduce
 
-Needs CMake 3.25 or later, Ninja, a C++20 compiler (Apple clang 17 and GCC 15
+Needs CMake 3.25 or later, Ninja, a C++14 compiler (Apple clang 17 and GCC 15
 tested), Python 3 for the download, and for stage 5 the order-flow study at
 `../p1-order-flow` with its environment.
 

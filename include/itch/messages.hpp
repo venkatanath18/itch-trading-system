@@ -2,23 +2,24 @@
 
 #include <array>
 #include <cstdint>
-#include <string_view>
+#include <string>
 
 #include "common/types.hpp"
 
 // Decoded Nasdaq TotalView-ITCH 5.0 messages. Every message starts with the
 // same 11 bytes: type (1), stock locate (2), tracking number (2) and a 6-byte
 // timestamp in nanoseconds since midnight. Offsets below are from the spec.
-namespace ts::itch {
+namespace ts {
+namespace itch {
 
 struct Symbol {
     std::array<char, 8> chars{};
 
     // The symbol without the trailing spaces ITCH pads it with.
-    std::string_view view() const {
+    std::string str() const {
         size_t n = chars.size();
         while (n > 0 && chars[n - 1] == ' ') --n;
-        return {chars.data(), n};
+        return std::string(chars.data(), n);
     }
 };
 
@@ -194,4 +195,5 @@ constexpr const char* message_name(char type) {
     }
 }
 
-}  // namespace ts::itch
+}  // namespace itch
+}  // namespace ts

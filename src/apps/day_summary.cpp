@@ -91,7 +91,7 @@ public:
     void on_stock_directory(const StockDirectory& r) {
         ++directory_count_;
         max_locate_ = std::max(max_locate_, r.h.locate);
-        stocks_[r.h.locate].symbol = std::string(r.stock.view());
+        stocks_[r.h.locate].symbol = r.stock.str();
         stocks_[r.h.locate].category = r.market_category;
     }
 
@@ -177,8 +177,7 @@ private:
         if (shares == 0) ++zero_shares_;
         if (price >= kPriceScale && price % 100 != 0) ++subpenny_at_or_above_dollar_;
 
-        auto [it, inserted] = live_.try_emplace(ref, LiveOrder{locate, side, shares, price});
-        if (!inserted) {
+        if (!live_.emplace(ref, LiveOrder{locate, side, shares, price}).second) {
             ++duplicate_refs_;
             return;
         }
@@ -302,7 +301,9 @@ int main(int argc, char** argv) {
         if (first.by_type[static_cast<size_t>(t)]) by_count.push_back({first.by_type[static_cast<size_t>(t)], static_cast<char>(t)});
     }
     std::sort(by_count.rbegin(), by_count.rend());
-    for (auto [count, type] : by_count) {
+    for (const auto& entry : by_count) {
+        const uint64_t count = entry.first;
+        const char type = entry.second;
         out << "| `" << type << "` | " << message_name(type) << " | " << with_commas(count) << " | "
             << fixed(100.0 * static_cast<double>(count) / static_cast<double>(first.total), 2) << "% |\n";
     }
@@ -320,11 +321,12 @@ int main(int argc, char** argv) {
         << "The file is larger than this machine's memory, so the walks read it from the SSD.\n\n";
 
     out << "## Session\n\n| Event | Code | Time |\n|---|---|---|\n";
-    for (auto [code, ts] : survey.events_) {
+    for (const auto& event : survey.events_) {
+        const char code = event.first;
         const char* name = code == 'O' ? "Start of messages" : code == 'S' ? "Start of system hours"
                          : code == 'Q' ? "Start of market hours" : code == 'M' ? "End of market hours"
                          : code == 'E' ? "End of system hours" : code == 'C' ? "End of messages" : "other";
-        out << "| " << name << " | `" << code << "` | " << clock_time(ts) << " |\n";
+        out << "| " << name << " | `" << code << "` | " << clock_time(event.second) << " |\n";
     }
 
     uint64_t active_stocks = 0;

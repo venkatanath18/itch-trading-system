@@ -28,13 +28,13 @@ MappedFile::MappedFile(const std::string& path) {
             throw std::runtime_error("cannot mmap " + path + ": " + std::strerror(errno));
         }
         ::madvise(p, size_, MADV_SEQUENTIAL);
-        data_ = static_cast<const std::byte*>(p);
+        data_ = static_cast<const Byte*>(p);
     }
     ::close(fd);  // the mapping stays valid
 }
 
 MappedFile::~MappedFile() {
-    if (data_ != nullptr) ::munmap(const_cast<std::byte*>(data_), size_);
+    if (data_ != nullptr) ::munmap(const_cast<Byte*>(data_), size_);
 }
 
 void MappedFile::touch_pages() const {

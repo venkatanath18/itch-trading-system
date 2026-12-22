@@ -1,11 +1,11 @@
 #pragma once
 
 #include <array>
-#include <bit>
 #include <cstdint>
 #include <vector>
 
 #include "book/sorted_levels.hpp"
+#include "common/bits.hpp"
 
 namespace ts {
 
@@ -20,7 +20,7 @@ namespace ts {
 // the overflow still has levels.
 template <Side S, uint32_t W>
 class TickLevelsW {
-    static_assert(W % 64 == 0);
+    static_assert(W % 64 == 0, "W must be a whole number of bitmap words");
 
 public:
     static constexpr const char* name = W == 1024 ? "tick array (1024 ticks)" : "tick array";
@@ -132,7 +132,7 @@ private:
         while (i >= 0) {
             const int word = i / 64;
             const uint64_t bits = bits_[static_cast<size_t>(word)] & (~uint64_t{0} >> (63 - i % 64));
-            if (bits) return word * 64 + 63 - std::countl_zero(bits);
+            if (bits) return word * 64 + 63 - leading_zeros(bits);
             i = word * 64 - 1;
         }
         return -1;
@@ -143,7 +143,7 @@ private:
         while (i < static_cast<int>(W)) {
             const int word = i / 64;
             const uint64_t bits = bits_[static_cast<size_t>(word)] & (~uint64_t{0} << (i % 64));
-            if (bits) return word * 64 + std::countr_zero(bits);
+            if (bits) return word * 64 + trailing_zeros(bits);
             i = (word + 1) * 64;
         }
         return -1;

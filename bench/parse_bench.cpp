@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <random>
@@ -46,7 +45,7 @@ struct Sink : NullHandler {
     void on_system_event(const SystemEvent& m) { sum += static_cast<uint64_t>(m.event_code); ++counts['S']; }
     void on_stock_directory(const StockDirectory& m) { sum += m.h.locate; ++counts['R']; }
     void on_trading_action(const TradingAction& m) { sum += static_cast<uint64_t>(m.state); ++counts['H']; }
-    void on_other(char type, const std::byte*, uint16_t) { ++counts[static_cast<unsigned char>(type)]; }
+    void on_other(char type, const Byte*, uint16_t) { ++counts[static_cast<unsigned char>(type)]; }
 };
 
 struct Pass {
@@ -99,16 +98,16 @@ Pass mmap_pass(const std::string& path) {
 }
 
 // Copy n messages (with their length prefixes) starting at the first one at or after `from`.
-std::vector<std::vector<std::byte>> sample_messages(const std::string& path, Timestamp from, size_t n) {
+std::vector<std::vector<Byte>> sample_messages(const std::string& path, Timestamp from, size_t n) {
     ChunkedReader reader(path, size_t{256} << 20);
-    std::vector<std::vector<std::byte>> out;
+    std::vector<std::vector<Byte>> out;
     out.reserve(n);
     while (out.size() < n && reader.fill()) {
         Cursor cursor(reader.data(), reader.size());
         RawMessage m;
         while (out.size() < n && cursor.next(m)) {
             if (m.timestamp() < from) continue;
-            const std::byte* start = m.data - 2;
+            const Byte* start = m.data - 2;
             out.emplace_back(start, start + m.len + 2);
         }
         reader.consume(cursor.offset());
@@ -116,14 +115,14 @@ std::vector<std::vector<std::byte>> sample_messages(const std::string& path, Tim
     return out;
 }
 
-std::vector<std::byte> concatenate(const std::vector<const std::vector<std::byte>*>& messages) {
-    std::vector<std::byte> buf;
+std::vector<Byte> concatenate(const std::vector<const std::vector<Byte>*>& messages) {
+    std::vector<Byte> buf;
     for (auto* m : messages) buf.insert(buf.end(), m->begin(), m->end());
     return buf;
 }
 
 // Median over five runs of ns per message.
-double ns_per_message(const std::vector<std::byte>& buf, uint64_t& sum) {
+double ns_per_message(const std::vector<Byte>& buf, uint64_t& sum) {
     std::vector<double> runs;
     for (int i = 0; i < 5; ++i) {
         Sink sink;
@@ -175,7 +174,7 @@ int main(int argc, char** argv) {
 
     std::cerr << "branch experiment ...\n";
     auto sample = sample_messages(path, hms(10, 0, 0), 10'000'000);
-    std::vector<const std::vector<std::byte>*> order;
+    std::vector<const std::vector<Byte>*> order;
     for (const auto& m : sample) order.push_back(&m);
     const auto real = concatenate(order);
     std::mt19937_64 rng(42);
@@ -196,7 +195,7 @@ int main(int argc, char** argv) {
     std::sort(parse_s.begin(), parse_s.end());
     const double best = parse_s.front(), median = parse_s[1], worst = parse_s.back();
     const double n = static_cast<double>(walk.messages);
-    const double gb = static_cast<double>(std::filesystem::file_size(path)) / 1e9;
+    const double gb = static_cast<double>(MappedFile(path).size()) / 1e9;
 
     std::ofstream out(out_path);
     out << "# Stage 2: the feed handler\n\n"

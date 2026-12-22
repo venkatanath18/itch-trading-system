@@ -189,7 +189,9 @@ int report(const std::string& csv_path, const std::string& out_path) {
     // each book's row is the field-by-field median of its runs
     std::map<std::string, Row> rows;
     std::map<std::string, std::pair<double, double>> mean_range;
-    for (auto& [book, list] : runs) {
+    for (const auto& entry : runs) {
+        const std::string& book = entry.first;
+        const std::vector<Row>& list = entry.second;
         Row med = list.front();
         double Row::*fields[] = {&Row::total_s, &Row::read_s, &Row::mean_ns, &Row::p50, &Row::p99,
                                  &Row::p999, &Row::max_ns, &Row::rss_mb};
@@ -225,7 +227,8 @@ int report(const std::string& csv_path, const std::string& out_path) {
         << " ns on average\n\n"
         << "| Book | Runs | Mean ns | Median ns | 99% ns | 99.9% ns | Max µs | Replay s | of which file reads s | Peak memory MB |\n"
         << "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
-    for (const auto& [key, label] : order) {
+    for (const auto& named : order) {
+        const std::string& key = named.first;
         auto it = rows.find(key);
         if (it == rows.end()) continue;
         const Row& r = it->second;
@@ -233,7 +236,7 @@ int report(const std::string& csv_path, const std::string& out_path) {
         if (runs[key].size() > 1) {
             mean += " (" + fixed(mean_range[key].first, 1) + "-" + fixed(mean_range[key].second, 1) + ")";
         }
-        out << "| " << label << " | " << runs[key].size() << " | " << mean << " | " << fixed(r.p50, 0) << " | " << fixed(r.p99, 0)
+        out << "| " << named.second << " | " << runs[key].size() << " | " << mean << " | " << fixed(r.p50, 0) << " | " << fixed(r.p99, 0)
             << " | " << fixed(r.p999, 0) << " | " << fixed(r.max_ns / 1000.0, 1) << " | " << fixed(r.total_s, 1)
             << " | " << fixed(r.read_s, 1) << " | " << fixed(r.rss_mb, 0) << " |\n";
     }

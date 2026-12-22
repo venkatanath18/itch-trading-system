@@ -11,7 +11,7 @@ using namespace ts;
 namespace {
 
 template <class Log>
-uint64_t run_day(const std::vector<std::byte>& day, Timestamp latency, uint64_t* fills = nullptr,
+uint64_t run_day(const std::vector<Byte>& day, Timestamp latency, uint64_t* fills = nullptr,
                  uint64_t* records = nullptr) {
     Log log("");
     auto system = std::make_unique<TradingSystem<FastHashSorted, Log>>(synthetic_config(latency), test_sizing(), log);

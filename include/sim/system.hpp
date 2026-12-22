@@ -198,7 +198,7 @@ private:
 
     void on_market(const itch::RawMessage& m) {
         now_ = m.timestamp();
-        if constexpr (Measure) {
+        if (Measure) {
             recording_ = now_ >= cfg_.measure_from;
             sent_this_message_ = false;
             t0_ = read_counter();
@@ -207,7 +207,7 @@ private:
         if (itch::dispatch(m.data, m.len, *this) != itch::Status::Ok) ++bad_messages_;
         flush_exchange();
         ++counts_.market_messages;
-        if constexpr (Measure) {
+        if (Measure) {
             const uint64_t end = read_counter();
             if (recording_) {
                 lat_.message.record(end - t0_);
@@ -228,12 +228,12 @@ private:
     }
 
     void after_book(Locate locate) {
-        if constexpr (Measure) {
+        if (Measure) {
             t1_ = read_counter();
             if (recording_) lat_.book.record(t1_ - t0_);
         }
         const bool changed = signals_.on_top(locate, book_->top(locate), now_);
-        if constexpr (Measure) {
+        if (Measure) {
             t2_ = read_counter();
             if (recording_) lat_.signals.record(t2_ - t1_);
         }
@@ -258,13 +258,13 @@ private:
         }
         IntentList intents;
         mm.evaluate(now_, signals_.stock(locate), portfolio_.position(locate), can_quote(locate), intents);
-        if constexpr (Measure) {
+        if (Measure) {
             if (from_market && recording_) lat_.strategy.record(read_counter() - t2_);
         }
         for (OrderIntent o : intents) {
             if (o.type != IntentType::Cancel) o.id = ++next_order_id_;
             uint64_t t3 = 0, t4 = 0;
-            if constexpr (Measure) t3 = read_counter();
+            if (Measure) t3 = read_counter();
             const Verdict v = risk_.submit(o, now_, Measure ? &t4 : nullptr);
             LogRecord r = record(v == Verdict::Accepted ? LogKind::Order : LogKind::RiskReject, locate);
             r.side = o.side == Side::Buy ? 'B' : 'S';
@@ -277,7 +277,7 @@ private:
                 mm.sent(o, now_);
                 if (o.type == IntentType::Cancel) ++counts_.cancels;
                 else ++counts_.orders;
-                if constexpr (Measure) {
+                if (Measure) {
                     const uint64_t t5 = read_counter();
                     if (recording_) {
                         lat_.risk.record(t4 - t3);
@@ -290,7 +290,7 @@ private:
                 }
             } else {
                 ++counts_.risk_rejects;
-                if constexpr (Measure) {
+                if (Measure) {
                     if (recording_) lat_.risk.record(t4 - t3);
                 }
             }

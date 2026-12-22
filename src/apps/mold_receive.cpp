@@ -49,7 +49,7 @@ public:
     ~Receiver() { ::close(fd_); }
 
     void run() {
-        std::vector<std::byte> buf(65536);
+        std::vector<Byte> buf(65536);
         Stopwatch idle;
         for (;;) {
             pollfd p{fd_, POLLIN, 0};
@@ -76,7 +76,7 @@ public:
         }
         seconds_ = clock_.seconds();
         mold::Header done{session_, 0, 0};
-        std::byte msg[mold::kHeaderBytes];
+        Byte msg[mold::kHeaderBytes];
         mold::write_header(msg, done);
         for (int i = 0; i < 5; ++i) send_request(msg);
     }
@@ -97,7 +97,7 @@ private:
         return a;
     }
 
-    void handle(const std::byte* data, size_t n) {
+    void handle(const Byte* data, size_t n) {
         mold::Header h;
         if (!mold::read_header(data, n, h)) return;
         session_ = h.session;
@@ -115,7 +115,7 @@ private:
         if (first > expected_) {
             // after a gap: keep the packet for later
             if (!held_packets_.count(first)) {
-                held_packets_.emplace(first, std::vector<std::byte>(data, data + n));
+                held_packets_.emplace(first, std::vector<Byte>(data, data + n));
                 ++held_;
             }
         } else {
@@ -140,13 +140,13 @@ private:
         }
     }
 
-    void deliver(const std::byte* data, size_t n, uint64_t first) {
+    void deliver(const Byte* data, size_t n, uint64_t first) {
         mold::PacketReader reader(data, n);
-        const std::byte* m;
+        const Byte* m;
         uint16_t len;
         for (uint64_t seq = first; reader.next(m, len); ++seq) {
             if (seq < expected_) continue;  // already have it
-            const std::byte prefix[2] = {static_cast<std::byte>(len >> 8), static_cast<std::byte>(len)};
+            const Byte prefix[2] = {static_cast<Byte>(len >> 8), static_cast<Byte>(len)};
             hash_.update(reinterpret_cast<const char*>(prefix), 2);
             hash_.update(reinterpret_cast<const char*>(m), len);
             itch::dispatch(m, len, feed_);
@@ -164,7 +164,7 @@ private:
         const uint64_t count = std::min<uint64_t>(until - expected_, 1000);
         if (count == 0) return;
         mold::Header req{session_, expected_, static_cast<uint16_t>(count)};
-        std::byte msg[mold::kHeaderBytes];
+        Byte msg[mold::kHeaderBytes];
         mold::write_header(msg, req);
         send_request(msg);
         ++requests_;
@@ -172,7 +172,7 @@ private:
         since_request_ = Stopwatch();
     }
 
-    void send_request(const std::byte* msg) {
+    void send_request(const Byte* msg) {
         ::sendto(fd_, msg, mold::kHeaderBytes, 0, reinterpret_cast<const sockaddr*>(&request_to_), sizeof(request_to_));
     }
 
@@ -186,7 +186,7 @@ private:
     uint64_t requested_from_ = 0;
     bool gap_open_ = false;
     bool started_ = false;
-    std::map<uint64_t, std::vector<std::byte>> held_packets_;  // arrived after a gap
+    std::map<uint64_t, std::vector<Byte>> held_packets_;  // arrived after a gap
     Stopwatch since_request_;
     Stopwatch clock_;
 };

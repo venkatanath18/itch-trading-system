@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <string>
 
+#include "common/types.hpp"
+
 namespace ts {
 
 // A read-only view of a whole file through mmap.
@@ -13,7 +15,7 @@ public:
     MappedFile(const MappedFile&) = delete;
     MappedFile& operator=(const MappedFile&) = delete;
 
-    const std::byte* data() const { return data_; }
+    const Byte* data() const { return data_; }
     size_t size() const { return size_; }
 
     // Read every page once so a later pass doesn't wait on the disk
@@ -21,7 +23,7 @@ public:
     void touch_pages() const;
 
 private:
-    const std::byte* data_ = nullptr;
+    const Byte* data_ = nullptr;
     size_t size_ = 0;
 };
 

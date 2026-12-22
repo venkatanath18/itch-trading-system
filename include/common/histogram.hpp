@@ -1,8 +1,9 @@
 #pragma once
 
 #include <array>
-#include <bit>
 #include <cstdint>
+
+#include "common/bits.hpp"
 
 namespace ts {
 
@@ -57,7 +58,7 @@ private:
 
     static size_t bucket_of(uint64_t v) {
         if (v < 128) return static_cast<size_t>(v);
-        unsigned shift = static_cast<unsigned>(std::bit_width(v)) - (kSubBits + 1);
+        unsigned shift = static_cast<unsigned>(64 - leading_zeros(v)) - (kSubBits + 1);
         uint64_t top = v >> shift;  // 64..127
         return 128 + (shift - 1) * 64 + static_cast<size_t>(top - 64);
     }

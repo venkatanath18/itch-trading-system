@@ -32,7 +32,7 @@ protected:
     }
 };
 
-TYPED_TEST_SUITE(BookTest, BookTypes);
+TYPED_TEST_SUITE(BookTest, BookTypes, );  // the last comma: C++14 wants an argument for the macro's "..."
 
 TYPED_TEST(BookTest, AddSortsLevelsBestFirst) {
     auto& b = *this->book;

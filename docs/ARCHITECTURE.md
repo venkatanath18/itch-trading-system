@@ -231,6 +231,9 @@ total spread           δ_ask + δ_bid = γ σ² (T − t) + (2/γ) ln(1 + γ/k)
   it reads it, and the same pair on the head frees slots. The two indices sit
   on separate 128-byte lines, and each side keeps a private copy of the
   other's index, reloading it only when the queue looks full or empty.
+- **Alignment on the heap:** the code is C++14, where `new` ignores alignments
+  above 16 bytes, so the queue brings its own `operator new`
+  (`CacheAlignedNew`). C++17's `new` would do this by itself.
 - **Why not one thread per stage:** every queue hop costs time; stage 9
   measures how much (`results/queues.md`).
 

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <bit>
 #include <cstdint>
 #include <vector>
 
@@ -8,7 +7,7 @@
 
 namespace ts {
 
-inline constexpr uint32_t kNil = 0xFFFFFFFFu;
+constexpr uint32_t kNil = 0xFFFFFFFFu;
 
 // Order reference number -> index in the order pool.
 // Two designs with the same interface; the measurements in results/book.md
@@ -27,10 +26,14 @@ public:
     static constexpr const char* name = Spread ? "hash table" : "hash table (ref mod size)";
 
     HashIndexT(size_t max_orders, uint64_t /*max_ref*/) {
-        size_t capacity = std::bit_ceil(2 * max_orders);
+        size_t capacity = 1;  // the smallest power of two >= 2 * max_orders
+        shift_ = 64;          // 64 - log2(capacity)
+        while (capacity < 2 * max_orders) {
+            capacity *= 2;
+            --shift_;
+        }
         slots_.assign(capacity, Slot{0, kNil});
         mask_ = capacity - 1;
-        shift_ = 64 - static_cast<unsigned>(std::countr_zero(capacity));
         max_size_ = max_orders;
     }
 
@@ -89,8 +92,7 @@ private:
     };
 
     size_t home(OrderRef key) const {
-        if constexpr (Spread) return static_cast<size_t>((key * 0x9E3779B97F4A7C15ull) >> shift_);
-        else return static_cast<size_t>(key) & mask_;
+        return Spread ? static_cast<size_t>((key * 0x9E3779B97F4A7C15ull) >> shift_) : static_cast<size_t>(key) & mask_;
     }
 
     std::vector<Slot> slots_;

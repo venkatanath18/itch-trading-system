@@ -14,11 +14,12 @@
 //          count 0 = heartbeat, count 0xFFFF = end of session
 // Request: session (10) | first sequence number wanted (8) | how many (2),
 //          sent to the re-request server, which answers with normal packets.
-namespace ts::mold {
+namespace ts {
+namespace mold {
 
-inline constexpr size_t kHeaderBytes = 20;
-inline constexpr uint16_t kEndOfSession = 0xFFFF;
-inline constexpr size_t kMaxPacket = 1400;  // stays under a 1500-byte Ethernet frame
+constexpr size_t kHeaderBytes = 20;
+constexpr uint16_t kEndOfSession = 0xFFFF;
+constexpr size_t kMaxPacket = 1400;  // stays under a 1500-byte Ethernet frame
 
 using Session = std::array<char, 10>;
 
@@ -28,22 +29,22 @@ struct Header {
     uint16_t count = 0;
 };
 
-inline void put_u16(std::byte* p, uint16_t v) {
-    p[0] = static_cast<std::byte>(v >> 8);
-    p[1] = static_cast<std::byte>(v);
+inline void put_u16(Byte* p, uint16_t v) {
+    p[0] = static_cast<Byte>(v >> 8);
+    p[1] = static_cast<Byte>(v);
 }
 
-inline void put_u64(std::byte* p, uint64_t v) {
-    for (int i = 0; i < 8; ++i) p[i] = static_cast<std::byte>(v >> (56 - 8 * i));
+inline void put_u64(Byte* p, uint64_t v) {
+    for (int i = 0; i < 8; ++i) p[i] = static_cast<Byte>(v >> (56 - 8 * i));
 }
 
-inline void write_header(std::byte* p, const Header& h) {
+inline void write_header(Byte* p, const Header& h) {
     std::memcpy(p, h.session.data(), 10);
     put_u64(p + 10, h.sequence);
     put_u16(p + 18, h.count);
 }
 
-inline bool read_header(const std::byte* p, size_t n, Header& h) {
+inline bool read_header(const Byte* p, size_t n, Header& h) {
     if (n < kHeaderBytes) return false;
     std::memcpy(h.session.data(), p, 10);
     h.sequence = itch::load_u64(p + 10);
@@ -54,9 +55,9 @@ inline bool read_header(const std::byte* p, size_t n, Header& h) {
 // Walks the messages of one packet; false at the end or if the packet is cut short.
 class PacketReader {
 public:
-    PacketReader(const std::byte* data, size_t size) : data_(data), size_(size), pos_(kHeaderBytes) {}
+    PacketReader(const Byte* data, size_t size) : data_(data), size_(size), pos_(kHeaderBytes) {}
 
-    bool next(const std::byte*& message, uint16_t& len) {
+    bool next(const Byte*& message, uint16_t& len) {
         if (size_ - pos_ < 2) return false;
         len = itch::load_u16(data_ + pos_);
         if (len == 0 || size_ - pos_ - 2 < len) return false;
@@ -66,7 +67,7 @@ public:
     }
 
 private:
-    const std::byte* data_;
+    const Byte* data_;
     size_t size_;
     size_t pos_;
 };
@@ -83,7 +84,7 @@ public:
     }
 
     // False when the message doesn't fit; the packet is then full.
-    bool add(const std::byte* message, uint16_t len) {
+    bool add(const Byte* message, uint16_t len) {
         if (used_ + 2 + len > kMaxPacket || header_.count == kEndOfSession - 1) return false;
         put_u16(buf_.data() + used_, len);
         std::memcpy(buf_.data() + used_ + 2, message, len);
@@ -93,7 +94,7 @@ public:
     }
 
     // The finished packet.
-    const std::byte* data() {
+    const Byte* data() {
         write_header(buf_.data(), header_);
         return buf_.data();
     }
@@ -103,7 +104,7 @@ public:
 
 private:
     Header header_;
-    std::array<std::byte, kMaxPacket> buf_{};
+    std::array<Byte, kMaxPacket> buf_{};
     size_t used_ = kHeaderBytes;
 };
 
@@ -114,4 +115,5 @@ inline Session make_session(const char* name) {
     return s;
 }
 
-}  // namespace ts::mold
+}  // namespace mold
+}  // namespace ts
