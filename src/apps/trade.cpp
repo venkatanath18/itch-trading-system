@@ -1,4 +1,4 @@
-// Stages 6 to 10: run the whole system over the day.
+// Runs the whole system over the day.
 //
 //   trade <itch file> --sizing <csv> --global <txt> --params <csv> [options]
 //     --label NAME          name of this run in the results
@@ -185,7 +185,7 @@ int report(const std::string& runs_path, const std::string& stocks_path, const s
         auto f = split(line);
         if (f.size() < 24) continue;
         if (!by_label.count(f[0])) order.push_back(f[0]);
-        by_label[f[0]] = f;  // the latest run of each label
+        by_label[f[0]] = f;  // keep the latest run
     }
     std::map<std::string, std::vector<std::vector<std::string>>> stock_rows;
     for (std::string line; std::getline(stocks, line);) {
@@ -194,7 +194,7 @@ int report(const std::string& runs_path, const std::string& stocks_path, const s
     }
     std::map<std::string, std::vector<std::vector<std::string>>> latest_stocks;
     for (auto& entry : stock_rows) {
-        // the last block of rows written for this label
+        // only the last block of rows for this label
         std::map<std::string, std::vector<std::string>> by_symbol;
         std::vector<std::string> symbols;
         for (auto& r : entry.second) {
@@ -231,7 +231,7 @@ int report(const std::string& runs_path, const std::string& stocks_path, const s
     }
     out << "\nThe kill switch fired in " << fired << " of the " << with_switch << " runs that had it on.\n\n";
 
-    // the same configuration run again, and with the log on a second thread
+    // same config a second time, and with the log on its own thread
     auto hash_of = [&](const std::string& label) -> std::string {
         return by_label.count(label) ? by_label[label][19] : "missing";
     };
@@ -265,7 +265,7 @@ int report(const std::string& runs_path, const std::string& stocks_path, const s
     return 0;
 }
 
-// Back-to-back counter reads: the floor under every timed stage.
+// cost of two counter reads in a row, every stage includes about this much
 double timer_overhead_ns() {
     Histogram h;
     for (int i = 0; i < 1'000'000; ++i) {

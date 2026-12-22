@@ -15,14 +15,14 @@ namespace ts {
 
 class RiskGate;
 
-// An order on its way to the exchange, with the time it gets there.
+// an order on its way and when it gets there
 struct PendingOrder {
     OrderIntent order;
     Timestamp arrival = 0;
 };
 
-// The connection to the exchange. send() is private and only RiskGate is a
-// friend, so the compiler refuses any other path out.
+// Connection to the exchange. send() is private with only RiskGate as a friend,
+// so nothing can go around the risk checks.
 class OrderGateway {
 public:
     explicit OrderGateway(Timestamp one_way_latency) : latency_(one_way_latency) {}
@@ -48,13 +48,13 @@ private:
 
 struct RiskLimits {
     Qty max_order_shares = 1000;
-    int64_t max_position = 1000;            // shares per stock, counting every open order on the side
-    uint32_t collar_bps = 200;              // price within 2% of the mid
-    uint32_t max_open_orders = 20;          // all stocks together
-    uint32_t max_messages_per_second = 100; // new orders, replaces and cancels together
-    bool kill_switch = true;                // the loss budget and the kill switch
-    int64_t loss_limit = 500 * int64_t{kPriceScale};  // L, in price units ($500)
-    int64_t adverse_ticks = 5;              // m in the worst case
+    int64_t max_position = 1000;            // per stock, open orders on that side count too
+    uint32_t collar_bps = 200;              // max 2% away from the mid
+    uint32_t max_open_orders = 20;          // over all stocks
+    uint32_t max_messages_per_second = 100; // new + replace + cancel
+    bool kill_switch = true;                // also turns the loss budget on or off
+    int64_t loss_limit = 500 * int64_t{kPriceScale};  // L, $500
+    int64_t adverse_ticks = 5;              // m in the worst case below
 };
 
 enum class Verdict : uint8_t {
@@ -77,14 +77,14 @@ inline const char* to_string(Verdict v) {
     return "?";
 }
 
-// Pre-trade checks on every order, and the loss-limit kill switch:
-//   equity  = cash + position marked at the mid, over the traded stocks
-//   budget  z = L - (peak equity - equity)
-//   an order that can add to the position is allowed only if its worst case
-//   keeps z >= 0. Worst case: it fills at its price, and the mid then moves m
-//   ticks against the position the side would have if all its orders filled:
+// The checks every order goes through, and the kill switch.
+//   equity = cash + positions valued at the mid
+//   z      = L - (peak equity - equity), what we can still lose
+//   An order that can grow the position is only allowed if z stays >= 0 in the
+//   worst case: it fills, then the mid moves m ticks against what we would hold if
+//   all our orders on that side filled. That costs
 //       Q * max(0, price beyond the mid) + m * tick * |position after|
-//   when z reaches 0, every open order is cancelled and quoting stops for good.
+//   When z gets to 0 all orders are cancelled and we stop quoting for the day.
 class RiskGate {
 public:
     RiskGate(const RiskLimits& limits, OrderGateway& gateway, const Portfolio& portfolio, const Signals& signals,
@@ -93,8 +93,7 @@ public:
           send_times_(limits.max_messages_per_second ? limits.max_messages_per_second : 1),
           budget_(limits.loss_limit) {}
 
-    // checked_at, if given, receives the cycle counter after the checks and
-    // before the send (for the stage timings).
+    // checked_at gets the counter value between the checks and the send
     Verdict submit(const OrderIntent& o, Timestamp now, uint64_t* checked_at = nullptr) {
         const Verdict v = check(o, now);
         if (checked_at) *checked_at = read_counter();
@@ -136,8 +135,7 @@ public:
         }
     }
 
-    // Mark the traded stocks to their mids. Fires the kill switch the first
-    // time the budget is used up; returns true at that moment.
+    // Updates the equity. Returns true once, when the kill switch fires.
     bool mark(Timestamp now) {
         int64_t equity = 0;
         for (Locate l : traded_) {
@@ -196,7 +194,7 @@ private:
         if (o.qty > limits_.max_order_shares) return Verdict::OrderSize;
 
         const StockSignals& s = signals_.stock(o.locate);
-        if (!s.top.two_sided()) return Verdict::Collar;  // no mid to measure against
+        if (!s.top.two_sided()) return Verdict::Collar;  // no mid to compare with
         const int64_t mid2 = static_cast<int64_t>(s.mid2());
         const int64_t away2 = std::llabs(2 * static_cast<int64_t>(o.price) - mid2);
         if (away2 * 10000 > int64_t{limits_.collar_bps} * mid2) return Verdict::Collar;
@@ -204,7 +202,7 @@ private:
         if (o.type == IntentType::Replace && find_open(o.old_id) == nullptr) return Verdict::UnknownOrder;
         if (o.type == IntentType::New && open_.size() >= limits_.max_open_orders) return Verdict::OpenOrders;
 
-        // the position if this order and every other open order on its side filled
+        // position if this order and all the open ones on its side fill
         int64_t same_side = 0;
         for (const Open& open : open_) {
             if (open.locate == o.locate && open.side == o.side && open.id != o.old_id && !open.cancelling) {
@@ -227,7 +225,7 @@ private:
         return Verdict::Accepted;
     }
 
-    // fewer than max_messages_per_second sends in the last second of feed time
+    // fewer than max_messages_per_second in the last second of feed time
     bool rate_ok(Timestamp now) const {
         if (sends_ < send_times_.size()) return true;
         return now - send_times_[next_send_] >= kNanosPerSecond;
@@ -256,7 +254,7 @@ private:
         }
     }
 
-    // a small unordered list with removal by swapping in the last element
+    // not sorted, removing swaps in the last element
     class OpenList {
     public:
         void push(const Open& o) {

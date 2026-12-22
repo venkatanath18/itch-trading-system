@@ -4,11 +4,10 @@
 
 namespace ts {
 
-// "CPU, cores, memory, OS, compiler, build type and flags" as markdown lines,
-// for the top of every results file.
+// CPU, memory, OS, compiler and flags as markdown. Goes at the top of the results files.
 std::string machine_description();
 
-// Pin the calling thread to one core. Linux only; returns false elsewhere.
+// Linux only, returns false on macOS.
 bool pin_this_thread(int core);
 
 }  // namespace ts

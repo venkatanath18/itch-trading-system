@@ -8,20 +8,20 @@
 
 namespace ts {
 
-// What the strategy wants to do with one order.
+// what the strategy wants to do
 enum class IntentType : uint8_t { New, Cancel, Replace };
 
 struct OrderIntent {
     IntentType type = IntentType::New;
     Locate locate = 0;
     Side side = Side::Buy;
-    uint64_t id = 0;      // the new order (New, Replace) or the order to cancel (Cancel)
-    uint64_t old_id = 0;  // Replace: the order it replaces
+    uint64_t id = 0;      // the new order, or the one to cancel
+    uint64_t old_id = 0;  // Replace: the old order
     Price price = 0;
     Qty qty = 0;
 };
 
-// What the exchange says back.
+// what the exchange answers
 enum class ResponseType : uint8_t { Ack, Reject, ReplaceAck, ReplaceReject, CancelAck, CancelReject, Fill };
 
 enum class RejectReason : uint8_t { None, WouldCross, NotLive, Unknown };
@@ -31,15 +31,15 @@ struct Response {
     Locate locate = 0;
     Side side = Side::Buy;
     RejectReason reason = RejectReason::None;
-    uint64_t id = 0;      // the order (ReplaceAck: the new one)
-    uint64_t old_id = 0;  // ReplaceAck, ReplaceReject: the replaced one
-    Price price = 0;      // Fill: the fill price; Ack/ReplaceAck: the order price
+    uint64_t id = 0;      // ReplaceAck: the new order
+    uint64_t old_id = 0;  // ReplaceAck, ReplaceReject: the old order
+    Price price = 0;      // Fill: fill price, Ack and ReplaceAck: order price
     Qty qty = 0;          // Fill: shares filled
-    Qty remaining = 0;    // Fill: shares still open on the order
+    Qty remaining = 0;    // Fill: shares still open
     Timestamp exchange_time = 0;
 };
 
-// A small fixed-capacity list, so building a batch of intents never allocates.
+// Small fixed size list, so making a batch of intents doesn't allocate.
 template <class T, size_t N>
 class FixedList {
 public:

@@ -15,7 +15,7 @@ struct LevelInfo {
     bool operator==(const LevelInfo& o) const { return price == o.price && shares == o.shares && orders == o.orders; }
 };
 
-// Best bid and ask with the shares at each; shares are 0 when a side is empty.
+// Shares are 0 if that side is empty.
 struct TopOfBook {
     Price bid = 0;
     uint64_t bid_shares = 0;
@@ -28,7 +28,7 @@ struct TopOfBook {
     }
 };
 
-// Turns decoded ITCH messages into calls on a book (either implementation).
+// Passes the decoded messages on to a book.
 template <class Book>
 struct BookFeed : itch::NullHandler {
     Book& book;
@@ -42,7 +42,7 @@ struct BookFeed : itch::NullHandler {
     void on_replace(const itch::OrderReplace& m) { book.replace(m.old_ref, m.new_ref, m.shares, m.price); }
 };
 
-// The message types that change a book.
+// message types that change the book
 inline bool changes_book(char type) {
     switch (type) {
         case 'A': case 'F': case 'E': case 'C': case 'X': case 'D': case 'U': return true;

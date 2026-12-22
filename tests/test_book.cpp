@@ -1,4 +1,4 @@
-// One test suite for every book implementation (typed tests).
+// The same tests for every book.
 #include <gtest/gtest.h>
 
 #include <memory>
@@ -32,7 +32,7 @@ protected:
     }
 };
 
-TYPED_TEST_SUITE(BookTest, BookTypes, );  // the last comma: C++14 wants an argument for the macro's "..."
+TYPED_TEST_SUITE(BookTest, BookTypes, );  // C++14 needs the extra comma
 
 TYPED_TEST(BookTest, AddSortsLevelsBestFirst) {
     auto& b = *this->book;
@@ -89,8 +89,7 @@ TYPED_TEST(BookTest, ExecutionLargerThanTheOrderRemovesItAndCountsAnError) {
     EXPECT_EQ(b.errors(), 1u);
 }
 
-// C carries its own price, but the order rests at its own price: the book
-// takes the shares off the order's level.
+// C has its own price, but the shares still come off the order's level.
 TYPED_TEST(BookTest, ExecutionWithPriceUsesTheOrdersLevel) {
     auto& b = *this->book;
     b.add(kStock, 1, Side::Sell, 100, 3000);
@@ -133,7 +132,7 @@ TYPED_TEST(BookTest, DeleteRemovesOnlyThatOrder) {
     EXPECT_EQ(b.top(kStock), TopOfBook{});
 }
 
-// U has no side field: the new order takes the side of the old one.
+// U has no side, it's the side of the old order
 TYPED_TEST(BookTest, ReplaceKeepsTheSideOfTheOriginalOrder) {
     auto& b = *this->book;
     b.add(kStock, 1, Side::Sell, 100, 5000);
@@ -144,7 +143,7 @@ TYPED_TEST(BookTest, ReplaceKeepsTheSideOfTheOriginalOrder) {
     EXPECT_EQ(this->levels(Side::Sell), (std::vector<LevelInfo>{{5100, 300, 1}}));
 }
 
-// Even at the same price, a replaced order goes to the back of the queue.
+// back of the queue even if the price is the same
 TYPED_TEST(BookTest, ReplaceLosesQueuePosition) {
     auto& b = *this->book;
     b.add(kStock, 1, Side::Buy, 100, 5000);
@@ -190,7 +189,7 @@ TYPED_TEST(BookTest, LevelsReturnsAtMostWhatExists) {
     EXPECT_EQ(this->levels(Side::Sell, 3)[2].price, 1300u);
 }
 
-// Many levels inserted in scrambled order, then removed, against a simple model.
+// 300 levels in scrambled order, then remove them again
 TYPED_TEST(BookTest, ManyLevelsStaySorted) {
     auto& b = *this->book;
     std::vector<Price> prices;

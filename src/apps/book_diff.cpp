@@ -1,11 +1,9 @@
-// Stage 4 check: replay the day through the reference book and every fast
-// book at once, and compare them after every message.
+// Runs the day through the reference book and all the fast books and compares them.
 //
 //   book_diff <itch file> --sizing <csv> --global <txt> [--levels 5] [--out results/book_diff.md]
 //
-// After each book message the touched stock's top N levels on both sides are
-// compared (a message changes only its own stock's book). Every 20 million
-// messages and at the end, every level of every stock is compared as well.
+// After every book message it compares the top N levels of that stock. Every 20
+// million messages and at the end it compares all levels of all stocks.
 
 #include <fstream>
 #include <iostream>

@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Ninja
         run: sudo apt-get update && sudo apt-get install -y ninja-build
-      # Kernels with 32 bits of mmap randomness break ThreadSanitizer's memory layout.
+      # TSan crashes on kernels with 32 bits of mmap randomness
       - name: Reduce ASLR entropy for ThreadSanitizer
         if: matrix.preset == 'tsan'
         run: sudo sysctl vm.mmap_rnd_bits=28

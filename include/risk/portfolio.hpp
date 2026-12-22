@@ -7,9 +7,9 @@
 
 namespace ts {
 
-// Money is in ITCH price units ($0.0001) times shares.
+// money is in ITCH price units ($0.0001) times shares
 struct Holding {
-    int64_t position = 0;  // shares, negative when short
+    int64_t position = 0;  // negative when short
     int64_t cash = 0;
     uint64_t bought = 0;   // shares
     uint64_t sold = 0;
@@ -17,7 +17,7 @@ struct Holding {
     int64_t max_abs_position = 0;
 };
 
-// Positions and cash, from the fills the strategy has been told about.
+// Positions and cash, from the fills that got back to the strategy.
 class Portfolio {
 public:
     explicit Portfolio(size_t stocks) : holdings_(stocks) {}

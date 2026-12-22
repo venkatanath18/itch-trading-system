@@ -1,6 +1,6 @@
 #!/bin/bash
-# Stretch: replay the start of the day as MoldUDP64 over UDP on localhost,
-# with packets dropped on purpose, and check the receiver recovers every message.
+# Sends the start of the day over UDP on localhost, drops some packets and checks that
+# the receiver still gets everything.
 #
 #   tools/network_demo.sh [DAY] [MESSAGES] [LOSS]
 set -euo pipefail
@@ -21,6 +21,6 @@ sender=$($BIN/mold_replay "$ITCH" --messages "$MESSAGES" --loss "$LOSS")
 echo "$sender"
 wait $receiver
 cat "$LOG"
-# put the sender's summary into the report
+# add the sender's line to the report
 sed "s|sender line not given|${sender//|/\\|}|" results/network.tmp > results/network.md
 rm -f results/network.tmp "$LOG"

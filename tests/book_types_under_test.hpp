@@ -30,7 +30,7 @@ std::unique_ptr<Book> make_book() {
     return std::make_unique<Book>(test_sizing());
 }
 
-// The reference book grows as needed, so it takes no sizing.
+// no sizing here, it grows by itself
 template <>
 inline std::unique_ptr<ts::ReferenceBook> make_book<ts::ReferenceBook>() {
     return std::make_unique<ts::ReferenceBook>();

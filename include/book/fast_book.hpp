@@ -10,42 +10,42 @@
 
 namespace ts {
 
-// How big to make everything at start-up, from the stage 1 measurements.
+// How much to preallocate. The real numbers come from day_summary.
 struct BookSizing {
     size_t stocks = 65536;
     size_t max_orders = 1 << 20;
     size_t max_levels = 1 << 18;
     uint64_t max_ref = 1 << 20;                          // for FlatIndex
-    std::vector<std::array<uint32_t, 2>> side_levels;    // per stock: bid and ask levels to reserve
+    std::vector<std::array<uint32_t, 2>> side_levels;    // bid and ask levels to reserve per stock
 
-    // Reads data/derived/<day>.sizing.csv and <day>.global.txt written by
-    // day_summary, adding headroom. Throws if they can't be read.
+    // Reads the .sizing.csv and .global.txt from day_summary and adds some headroom.
+    // Throws if they're missing.
     static BookSizing from_profile(const std::string& sizing_csv, const std::string& global_txt,
                                    double headroom = 1.5);
 };
 
-// A live order: one 32-byte node in the order pool.
+// A live order, 32 bytes.
 struct BookOrder {
     OrderRef ref;
     Qty shares;
-    uint32_t prev;   // neighbours in the level's FIFO queue, or kNil
-    uint32_t next;   // also links free nodes
+    uint32_t prev;   // neighbours in the level's queue, or kNil
+    uint32_t next;   // also used for the free list
     uint32_t level;  // slot in the level pool
-    uint32_t seq;    // arrival order; queue position in the simulator compares these
+    uint32_t seq;    // arrival number, the simulator gets the queue position from it
     Locate locate;
     Side side;
 };
 
 struct BookLevel {
     Price price;
-    uint32_t count;   // orders
-    uint64_t shares;  // their total
-    uint32_t head;    // front of the queue (oldest)
+    uint32_t count;   // number of orders
+    uint64_t shares;  // total shares
+    uint32_t head;    // oldest order
     uint32_t tail;
-    uint32_t next;    // links free levels
+    uint32_t next;    // free list
 };
 
-// What the exchange simulator needs to know about an order before a message changes it.
+// What the simulator needs to know about an order before a message changes it.
 struct OrderView {
     Locate locate;
     Side side;
@@ -54,11 +54,10 @@ struct OrderView {
     uint32_t seq;
 };
 
-// The fast book: every order and level preallocated, no allocation after
-// construction (as long as each side's level vector stays within its reserve,
-// which the sizing profile ensures and growths() reports).
-//   Index:  ref -> order slot (HashIndex or FlatIndex)
-//   Levels: per side, price -> level slot (SortedLevels or TickLevels)
+// The fast book. Orders and levels are preallocated, so after the constructor it
+// only allocates if a level vector outgrows its reserve (growths() counts that).
+//   Index:  order ref -> order slot (HashIndex or FlatIndex)
+//   Levels: price -> level slot for one side (SortedLevels or TickLevels)
 template <class Index, template <Side> class Levels>
 class FastBook {
 public:
@@ -144,7 +143,7 @@ public:
         return i;
     }
 
-    // Shares resting at one price (0 if there's no level).
+    // shares at one price, 0 if there's no level
     uint64_t shares_at(Locate locate, Side side, Price price) const {
         const uint32_t li = side == Side::Buy ? books_[locate].bids.find(price) : books_[locate].asks.find(price);
         return li == kNil ? 0 : levels_[li].shares;
@@ -158,7 +157,7 @@ public:
         return true;
     }
 
-    // The arrival number the next order will get.
+    // arrival number of the next order
     uint32_t next_seq() const { return seq_; }
 
     template <class F>
@@ -179,7 +178,7 @@ public:
     }
     uint64_t errors() const { return errors_; }
 
-    // Times a side's level vector outgrew its reserve (each one allocates).
+    // how often a level vector outgrew its reserve, each time is an allocation
     uint64_t growths() const {
         uint64_t g = 0;
         for (const StockBook& b : books_) g += b.bids.growths() + b.asks.growths();
@@ -226,8 +225,8 @@ private:
         return true;
     }
 
-    // Take an order out of its level's queue and return it to the pool; an
-    // emptied level leaves its side and returns to its pool too.
+    // Removes the order from its level and gives it back to the pool. If it was the
+    // last one the level goes too.
     void unlink(uint32_t oi) {
         BookOrder& o = orders_[oi];
         BookLevel& l = levels_[o.level];

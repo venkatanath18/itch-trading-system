@@ -1,15 +1,11 @@
-// Stretch: send the start of the day as MoldUDP64 packets over UDP on
-// localhost, dropping some packets on purpose, and serve re-requests.
+// Sends the start of the day as MoldUDP64 packets over UDP on localhost, drops some
+// of them on purpose and answers re-requests. mold_receive is the other side.
 //
 //   mold_replay <itch file> [--port 31001] [--request-port 31002]
 //               [--messages 10000000] [--loss 0.001] [--seed 1] [--rate 100000]
 //
-// --rate paces the feed in packets per second, as a real feed is paced by
-// the market; sent all at once, most packets would overflow the receiver's
-// socket buffer and be lost in the kernel.
-//
-// The receiver (mold_receive) sees the gaps, asks this program's re-request
-// server for the missing messages, and checks it got the file exactly.
+// --rate is in packets per second. Without a limit most packets overflow the
+// receiver's socket buffer and the kernel drops them.
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -57,17 +53,17 @@ int udp_socket(uint16_t bind_port) {
     return fd;
 }
 
-// The messages kept for re-requests: bytes without their length prefixes.
+// kept for the re-requests, without the length prefixes
 struct Store {
     std::vector<Byte> bytes;
-    std::vector<uint64_t> start;  // start[i] = offset of message with sequence number i + 1
+    std::vector<uint64_t> start;  // start[i] is the offset of message i + 1
     uint64_t count() const { return start.size() - 1; }
     const Byte* message(uint64_t seq) const { return bytes.data() + start[seq - 1]; }
     uint16_t length(uint64_t seq) const { return static_cast<uint16_t>(start[seq] - start[seq - 1]); }
 };
 
-// Send messages [first, first + n) as packets to `to`, from socket fd.
-// drop(): whether to skip a packet on purpose. Returns packets sent.
+// Sends messages [first, first + n) to `to`. A packet is skipped if drop() returns
+// true. Returns how many packets were sent.
 template <class Drop>
 uint64_t send_range(int fd, const sockaddr_in& to, const Store& store, uint64_t first, uint64_t n, Drop drop,
                     uint64_t& dropped, double packets_per_second = 0) {
@@ -145,7 +141,7 @@ int main(int argc, char** argv) {
             const ssize_t n = ::recvfrom(request_fd, buf, sizeof(buf), 0, reinterpret_cast<sockaddr*>(&from), &from_len);
             mold::Header h;
             if (n < 0 || !mold::read_header(buf, static_cast<size_t>(n), h)) continue;
-            if (h.sequence == 0 && h.count == 0) {  // the receiver has everything
+            if (h.sequence == 0 && h.count == 0) {  // the receiver is done
                 done.store(true);
                 break;
             }
@@ -157,7 +153,7 @@ int main(int argc, char** argv) {
         }
     });
 
-    // the feed, as fast as it goes
+    // send the feed
     const int fd = udp_socket(0);
     const sockaddr_in to = localhost(port);
     uint64_t dropped = 0;
@@ -166,7 +162,7 @@ int main(int argc, char** argv) {
     const uint64_t sent = send_range(fd, to, store, 1, store.count(), [&] { return u(rng) < loss; }, dropped, rate);
     const double seconds = watch.seconds();
 
-    // end of session, repeated until the receiver says it's done (or 30 s)
+    // repeat end of session until the receiver is done, max 30 s
     mold::Header end{kSession, store.count() + 1, mold::kEndOfSession};
     Byte end_packet[mold::kHeaderBytes];
     mold::write_header(end_packet, end);

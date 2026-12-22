@@ -1,4 +1,4 @@
-// Every risk rule at its limit and one step past it, and the kill switch.
+// Every risk rule at its limit and just past it, and the kill switch.
 #include <gtest/gtest.h>
 
 #include <type_traits>
@@ -10,8 +10,8 @@ using namespace ts;
 
 namespace {
 
-// Nothing but RiskGate can put an order on the wire. The first overload only
-// exists if calling g.send() compiles; otherwise the second one is picked.
+// send() must not be callable from outside. The first overload only exists if
+// g.send() compiles.
 template <class G>
 auto can_send(int) -> decltype(std::declval<G&>().send(OrderIntent{}, Timestamp{}), std::true_type{});
 template <class G>
@@ -79,7 +79,7 @@ TEST_F(RiskTest, OrderSizeAtTheLimitAndPastIt) {
     EXPECT_EQ(gate->submit(order(Side::Buy, 999900, 501), 0), Verdict::OrderSize);
 }
 
-// mid 100.00, collar 1%: 101.00 is exactly 1% away, 101.01 is past it
+// mid 100.00, collar 1%: 101.00 is ok, 101.01 isn't
 TEST_F(RiskTest, PriceCollarAtTheLimitAndPastIt) {
     EXPECT_EQ(gate->submit(order(Side::Sell, 1010000, 100), 0), Verdict::Accepted);
     EXPECT_EQ(gate->submit(order(Side::Sell, 1010100, 100), 0), Verdict::Collar);
@@ -94,7 +94,7 @@ TEST_F(RiskTest, OpenOrdersAtTheLimitAndPastIt) {
     EXPECT_EQ(gate->submit(order(Side::Sell, 1000200, 100), 0), Verdict::OpenOrders);
 }
 
-// Position limit counts the position plus every open order on the same side.
+// the position and all open orders on that side count
 TEST_F(RiskTest, PositionAtTheLimitAndPastIt) {
     fill(Side::Buy, 1000000, 400);
     rebuild();
@@ -112,8 +112,7 @@ TEST_F(RiskTest, PositionLimitOnTheShortSide) {
     EXPECT_EQ(gate->submit(order(Side::Sell, 1000300, 1), 0), Verdict::Position);
 }
 
-// 5 messages per second: the 6th inside the same second is refused; one
-// second after the first, there is room again.
+// 5 per second: the 6th is refused, a second later there's room again
 TEST_F(RiskTest, MessageRateAtTheLimitAndPastIt) {
     limits.max_open_orders = 100;
     limits.max_position = 100000;
@@ -132,19 +131,18 @@ TEST_F(RiskTest, CancelsAlwaysPassButCount) {
     EXPECT_EQ(gate->submit(o, 0), Verdict::Accepted);
     OrderIntent c = o;
     c.type = IntentType::Cancel;
-    EXPECT_EQ(gate->submit(c, 1), Verdict::Accepted);          // over the rate, still allowed
-    EXPECT_EQ(gate->submit(c, 2), Verdict::UnknownOrder);      // already being cancelled
+    EXPECT_EQ(gate->submit(c, 1), Verdict::Accepted);          // over the rate, but cancels always pass
+    EXPECT_EQ(gate->submit(c, 2), Verdict::UnknownOrder);      // already cancelling
     EXPECT_EQ(gate->submit(order(Side::Buy, 999900, 100), 3), Verdict::MessageRate);
 }
 
-// Long 100 bought at 100.00, mid now 99.10: equity -$90 against a peak of 0,
-// so z = $100 - $90 = $10 = 100,000 price units. A buy of 100 at 99.09 has a
-// worst case of 5 ticks * $0.01 * 200 shares = $10: exactly affordable. 101
-// shares is $10.05: not. A sell that brings the position back to 0 always passes.
+// Long 100 from 100.00, mid now 99.10: equity -$90, so z = $100 - $90 = $10.
+// Buying 100 at 99.09 can lose 5 ticks * $0.01 * 200 shares = $10, just ok. 101
+// shares would be $10.05. Selling back to 0 always passes.
 TEST_F(RiskTest, LossBudgetAtTheLimitAndPastIt) {
     limits.max_order_shares = 1000;
     rebuild();
-    gate->mark(0);  // flat: equity 0, peak 0
+    gate->mark(0);  // no position yet, equity 0
     fill(Side::Buy, 1000000, 100);
     market(990900, 991100);  // 99.09 / 99.11
     gate->mark(1);
@@ -160,23 +158,23 @@ TEST_F(RiskTest, KillSwitchFiresOnceAndNothingIsSentAfter) {
     EXPECT_EQ(gate->submit(order(Side::Buy, 999900, 100), 0), Verdict::Accepted);
     EXPECT_EQ(gate->submit(order(Side::Sell, 1000100, 100), 0), Verdict::Accepted);
     fill(Side::Buy, 1000000, 500);
-    market(979900, 980100);  // mid 98.00: a $1,000 loss on 500 shares, past L = $100
+    market(979900, 980100);  // mid 98.00, 500 shares lose $1000 and L is $100
     const uint64_t sent_before = gateway.sent();
 
     EXPECT_TRUE(gate->mark(1));   // fires now
     EXPECT_TRUE(gate->killed());
     EXPECT_EQ(gate->kill_cancels(), 2u);
-    EXPECT_EQ(gateway.sent(), sent_before + 2);  // one cancel per open order
+    EXPECT_EQ(gateway.sent(), sent_before + 2);  // one cancel per order
 
     market(970000, 970200, 2);
-    EXPECT_FALSE(gate->mark(2));  // never fires twice
+    EXPECT_FALSE(gate->mark(2));  // only once
     EXPECT_EQ(gate->submit(order(Side::Sell, 970200, 100), 3), Verdict::Killed);
     EXPECT_EQ(gate->submit(order(Side::Buy, 970000, 100), 3), Verdict::Killed);
     OrderIntent again;
     again.type = IntentType::Cancel;
     again.locate = kStock;
     again.id = 1;
-    EXPECT_EQ(gate->submit(again, 3), Verdict::UnknownOrder);  // its cancel is already on the way
+    EXPECT_EQ(gate->submit(again, 3), Verdict::UnknownOrder);  // already being cancelled
     EXPECT_EQ(gateway.sent(), sent_before + 2);
 }
 

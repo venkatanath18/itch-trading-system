@@ -6,16 +6,16 @@
 
 #include "common/types.hpp"
 
-// Decoded Nasdaq TotalView-ITCH 5.0 messages. Every message starts with the
-// same 11 bytes: type (1), stock locate (2), tracking number (2) and a 6-byte
-// timestamp in nanoseconds since midnight. Offsets below are from the spec.
+// Decoded Nasdaq TotalView-ITCH 5.0 messages. They all start with the same 11
+// bytes: type (1), stock locate (2), tracking number (2) and timestamp (6, in
+// nanoseconds since midnight).
 namespace ts {
 namespace itch {
 
 struct Symbol {
     std::array<char, 8> chars{};
 
-    // The symbol without the trailing spaces ITCH pads it with.
+    // without the spaces ITCH pads it with
     std::string str() const {
         size_t n = chars.size();
         while (n > 0 && chars[n - 1] == ' ') --n;
@@ -63,7 +63,7 @@ struct TradingAction {
     std::array<char, 4> reason{};
 };
 
-// 'A' (36 bytes) and 'F' (40 bytes, adds the market participant)
+// 'A' is 36 bytes, 'F' is 40 (it adds the market participant)
 struct AddOrder {
     Header h;
     OrderRef ref = 0;
@@ -74,7 +74,7 @@ struct AddOrder {
     std::array<char, 4> mpid{};  // spaces for 'A'
 };
 
-// 'E', 31 bytes: executed at the order's own price
+// 'E', 31 bytes, executed at the order's price
 struct OrderExecuted {
     Header h;
     OrderRef ref = 0;
@@ -82,21 +82,21 @@ struct OrderExecuted {
     uint64_t match = 0;
 };
 
-// 'C', 36 bytes: executed at a price that can differ from the order's
+// 'C', 36 bytes, executed at a price that can be different from the order's
 struct OrderExecutedWithPrice {
     Header h;
     OrderRef ref = 0;
     Qty shares = 0;
     uint64_t match = 0;
-    char printable = 0;  // N = don't count in volume (it's in a cross print)
+    char printable = 0;  // N = don't count it in volume, it's already in a cross print
     Price price = 0;
 };
 
-// 'X', 23 bytes: part of an order cancelled
+// 'X', 23 bytes, partial cancel
 struct OrderCancel {
     Header h;
     OrderRef ref = 0;
-    Qty shares = 0;  // shares removed, not shares left
+    Qty shares = 0;  // shares removed, not what's left
 };
 
 // 'D', 19 bytes
@@ -105,7 +105,7 @@ struct OrderDelete {
     OrderRef ref = 0;
 };
 
-// 'U', 35 bytes: no side and no stock; both come from the original order
+// 'U', 35 bytes, side and stock come from the old order
 struct OrderReplace {
     Header h;
     OrderRef old_ref = 0;
@@ -114,18 +114,18 @@ struct OrderReplace {
     Price price = 0;
 };
 
-// 'P', 44 bytes: an execution against a hidden order
+// 'P', 44 bytes, trade against a hidden order
 struct Trade {
     Header h;
-    OrderRef ref = 0;  // zero since 2014
-    char side = 0;     // always 'B' since 2014, so the side is unknown
+    OrderRef ref = 0;  // always 0 since 2014
+    char side = 0;     // always 'B' since 2014, so it says nothing about the side
     Qty shares = 0;
     Symbol stock;
     Price price = 0;
     uint64_t match = 0;
 };
 
-// 'Q', 40 bytes: the opening, closing, IPO or halt cross
+// 'Q', 40 bytes, opening, closing, IPO or halt cross
 struct CrossTrade {
     Header h;
     uint64_t shares = 0;
@@ -135,8 +135,7 @@ struct CrossTrade {
     char cross_type = 0;  // O opening, C closing, H halt/IPO, I intraday
 };
 
-// Length of each message type in bytes (without the 2-byte length prefix),
-// or 0 for a type this spec version doesn't define.
+// Length without the 2-byte prefix, 0 for types that aren't in the spec.
 constexpr uint16_t message_length(char type) {
     switch (type) {
         case 'S': return 12;

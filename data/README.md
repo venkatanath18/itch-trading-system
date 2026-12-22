@@ -15,9 +15,9 @@ are large, and they are Nasdaq's.
 | `03272019.NASDAQ_ITCH50.gz` | 27 Mar 2019 | 5.5 GB |
 | `01302020.NASDAQ_ITCH50.gz` | 30 Jan 2020 | 5.6 GB |
 
-**Which day.** Develop on `12302019`, the smallest (a quiet holiday-week day).
-Take the final numbers on a busier day, such as `10302019`: 30 Oct 2019 was
-an FOMC announcement day, so the strategy also meets a news event.
+The results use `12302019`, the smallest file and a quiet holiday-week day.
+`10302019` would be a good second day: it's busier, and 30 Oct 2019 had an FOMC
+announcement.
 
 ## Download and check
 

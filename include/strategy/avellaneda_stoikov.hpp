@@ -5,12 +5,11 @@
 
 #include "common/types.hpp"
 
-// Avellaneda & Stoikov (2008). Units: prices in dollars, inventory q in shares,
-// time in seconds.
+// Avellaneda & Stoikov (2008). Prices in dollars, q in shares, time in seconds.
 //   gamma  risk aversion, per dollar
-//   sigma  volatility of the mid-price, dollars per square root of a second
-//   k      how fast the arrival of market orders falls with distance from the
-//          mid: rate(delta) = A exp(-k delta), k per dollar
+//   sigma  volatility of the mid, dollars per sqrt(second)
+//   k      how fast fills drop off with distance from the mid, per dollar:
+//          rate(delta) = A exp(-k delta)
 namespace ts {
 namespace as {
 

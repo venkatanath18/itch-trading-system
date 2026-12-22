@@ -1,4 +1,4 @@
-// Parts of the fast book the shared suite doesn't reach.
+// Fast book cases that test_book.cpp doesn't cover.
 #include <gtest/gtest.h>
 
 #include <random>
@@ -14,7 +14,7 @@ void churn_against_unordered_map() {
     std::unordered_map<OrderRef, uint32_t> model;
     std::mt19937_64 rng(7);
     for (int i = 0; i < 200'000; ++i) {
-        OrderRef key = 1 + rng() % 3000;  // few keys, so clusters form and break up
+        OrderRef key = 1 + rng() % 3000;  // small range so clusters build up
         if (rng() % 2 && model.size() < 1000) {
             bool inserted = index.insert(key, static_cast<uint32_t>(i));
             EXPECT_EQ(inserted, model.count(key) == 0);
@@ -43,8 +43,7 @@ TEST(HashIndex, RejectsZeroAndRespectsItsLimit) {
 }
 
 TEST(FlatIndex, OutOfRangeIsRejected) {
-    // volatile, so the optimiser can't fold the keys into the bounds checks
-    // (GCC then warns about the out-of-range branches it has proved dead)
+    // volatile, otherwise GCC works out the bounds checks at compile time and warns
     volatile OrderRef just_past = 101, far_past = 1000, last = 100;
     FlatIndex index(0, 100);
     EXPECT_FALSE(index.insert(just_past, 1));
@@ -76,13 +75,13 @@ TEST(FastBook, FullLevelPoolIsAnErrorNotACrash) {
     EXPECT_TRUE(book.add(1, 2, Side::Buy, 100, 1100));
     EXPECT_FALSE(book.add(1, 3, Side::Buy, 100, 1200));
     EXPECT_FALSE(book.contains(3));
-    EXPECT_TRUE(book.add(1, 3, Side::Buy, 100, 1100));  // existing level still works
+    EXPECT_TRUE(book.add(1, 3, Side::Buy, 100, 1100));  // this level exists already
 }
 
 TEST(FastBook, ArrivalSequenceGivesQueueOrder) {
     FastHashSorted book(test_sizing());
     book.add(1, 50, Side::Buy, 100, 1000);
-    book.add(1, 10, Side::Buy, 100, 1000);  // lower reference number, but later
+    book.add(1, 10, Side::Buy, 100, 1000);  // smaller ref but came later
     OrderView a, b;
     ASSERT_TRUE(book.find(50, a));
     ASSERT_TRUE(book.find(10, b));
@@ -93,7 +92,7 @@ TEST(FastBook, ArrivalSequenceGivesQueueOrder) {
 
 TEST(FastBook, NoGrowthWithinReserve) {
     BookSizing s = test_sizing();
-    s.side_levels.assign(s.stocks, {64, 64});  // smaller than the usual test reserve
+    s.side_levels.assign(s.stocks, {64, 64});  // less than the usual test reserve
     FastHashSorted book(s);
     for (OrderRef r = 1; r <= 64; ++r) book.add(1, r, Side::Sell, 100, static_cast<Price>(1000 + r));
     EXPECT_EQ(book.growths(), 0u);

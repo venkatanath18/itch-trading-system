@@ -7,19 +7,19 @@
 
 #include "itch/parser.hpp"
 
-// MoldUDP64, the framing Nasdaq uses to send ITCH over UDP multicast.
+// MoldUDP64 is what Nasdaq wraps ITCH in when it goes out over UDP multicast.
 //
-// Packet:  session (10 ASCII bytes) | sequence number of the first message (8) |
-//          message count (2) | messages, each a 2-byte length and the bytes
-//          count 0 = heartbeat, count 0xFFFF = end of session
-// Request: session (10) | first sequence number wanted (8) | how many (2),
-//          sent to the re-request server, which answers with normal packets.
+// packet:  session (10 ascii bytes), sequence number of the first message (8),
+//          message count (2), then the messages, each with a 2-byte length.
+//          count 0 is a heartbeat, 0xFFFF is end of session
+// request: session (10), first sequence number wanted (8), how many (2).
+//          The re-request server answers with normal packets
 namespace ts {
 namespace mold {
 
 constexpr size_t kHeaderBytes = 20;
 constexpr uint16_t kEndOfSession = 0xFFFF;
-constexpr size_t kMaxPacket = 1400;  // stays under a 1500-byte Ethernet frame
+constexpr size_t kMaxPacket = 1400;  // fits in a 1500 byte ethernet frame
 
 using Session = std::array<char, 10>;
 
@@ -52,7 +52,7 @@ inline bool read_header(const Byte* p, size_t n, Header& h) {
     return true;
 }
 
-// Walks the messages of one packet; false at the end or if the packet is cut short.
+// Goes through the messages of one packet. False at the end or if it's cut short.
 class PacketReader {
 public:
     PacketReader(const Byte* data, size_t size) : data_(data), size_(size), pos_(kHeaderBytes) {}
@@ -72,7 +72,7 @@ private:
     size_t pos_;
 };
 
-// Fills one packet buffer with length-prefixed messages.
+// Packs messages into one packet.
 class PacketBuilder {
 public:
     explicit PacketBuilder(const Session& session) { header_.session = session; }
@@ -83,7 +83,7 @@ public:
         used_ = kHeaderBytes;
     }
 
-    // False when the message doesn't fit; the packet is then full.
+    // false if the message doesn't fit
     bool add(const Byte* message, uint16_t len) {
         if (used_ + 2 + len > kMaxPacket || header_.count == kEndOfSession - 1) return false;
         put_u16(buf_.data() + used_, len);
@@ -93,7 +93,7 @@ public:
         return true;
     }
 
-    // The finished packet.
+    // fills in the header, call when the packet is done
     const Byte* data() {
         write_header(buf_.data(), header_);
         return buf_.data();

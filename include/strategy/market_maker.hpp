@@ -11,11 +11,11 @@ namespace ts {
 struct MarketMakerConfig {
     Locate locate = 0;
     as::Params as;
-    double ofi_dollars_per_share = 0;  // forecast of the next mid change per share of 1-second OFI
+    double ofi_dollars_per_share = 0;  // expected mid change per share of 1 second OFI
     bool use_ofi = false;
     Qty order_size = 100;
-    int64_t max_position = 500;              // don't quote a side that would go beyond this
-    Timestamp min_requote = 100'000'000;     // per side, between new orders and replaces
+    int64_t max_position = 500;              // don't quote a side that would go past this
+    Timestamp min_requote = 100'000'000;     // per side, for new orders and replaces
     Timestamp session_end = hms(16, 0, 0);
 };
 
@@ -27,16 +27,14 @@ struct WorkingOrder {
     Price price = 0;
 };
 
-// Avellaneda-Stoikov quoting for one stock, one order per side.
-// evaluate() proposes intents without changing anything (the system gives
-// new orders their ids); sent() is called for the intents the risk layer let
-// through, and only then does the state change. Responses from the exchange
-// move the orders along.
+// Avellaneda-Stoikov quotes for one stock, one order per side.
+// evaluate() only says what it wants to do. State changes in sent(), called when
+// risk let the order through, and when the exchange responds.
 class MarketMaker {
 public:
     explicit MarketMaker(const MarketMakerConfig& config) : cfg_(config) {}
 
-    // The quotes the model wants now (0 = none on that side).
+    // what the model wants to quote now, 0 = nothing on that side
     as::Quotes target(Timestamp now, const StockSignals& s, int64_t position) const {
         if (!s.top.two_sided() || s.top.bid >= s.top.ask || now >= cfg_.session_end) return {};
         const double mid = static_cast<double>(s.mid2()) / (2.0 * kPriceScale);
@@ -55,7 +53,7 @@ public:
         propose(ask_, Side::Sell, q.ask, now, ask_next_, out);
     }
 
-    // The risk layer sent this intent to the exchange.
+    // risk let this one through
     void sent(const OrderIntent& o, Timestamp now) {
         WorkingOrder& w = o.side == Side::Buy ? bid_ : ask_;
         Timestamp& next = o.side == Side::Buy ? bid_next_ : ask_next_;
@@ -76,7 +74,7 @@ public:
 
     void on_response(const Response& r) {
         WorkingOrder& w = r.side == Side::Buy ? bid_ : ask_;
-        if (w.id != r.id) return;  // a fill of an order already replaced, for example
+        if (w.id != r.id) return;  // e.g. a fill of an order we already replaced
         switch (r.type) {
             case ResponseType::Ack:
             case ResponseType::ReplaceAck:
@@ -125,7 +123,7 @@ private:
                 }
                 return;
             default:
-                return;  // waiting for the exchange
+                return;  // still waiting for the exchange
         }
     }
 

@@ -1,5 +1,4 @@
-// Stage 3: replay the day through the reference book and check its
-// invariants after every message.
+// Runs the day through the reference book and checks it after every message.
 //
 //   book_check <itch file> [--out results/reference_book.md]
 //              [--snapshot-symbol AAPL] [--snapshot-time 10:00:00]
@@ -22,8 +21,8 @@ using namespace ts;
 
 namespace {
 
-// How far from the best price on its own side an order arrives or leaves,
-// in ticks. Decides the width of a price array around the best.
+// How many ticks from the best price orders arrive and leave. Used to pick the
+// width of the tick array.
 constexpr std::array<int64_t, 13> kEdges = {{0, 1, 2, 3, 4, 5, 10, 20, 50, 100, 200, 500, 1000}};
 
 class DistanceHistogram {
@@ -41,7 +40,7 @@ public:
             return;
         }
         const int64_t ticks = away / int64_t{tick_size(std::max<Price>(price, static_cast<Price>(best)))};
-        size_t bucket = kEdges.size() - 1;  // the last bucket is open-ended
+        size_t bucket = kEdges.size() - 1;  // no upper limit on the last one
         for (size_t i = 0; i + 1 < kEdges.size(); ++i) {
             if (ticks < kEdges[i + 1]) {
                 bucket = i;
@@ -202,7 +201,7 @@ private:
         if (!book_.check_level(locate, side, price, &why)) violation(ts, symbols_[locate] + ": " + why);
     }
 
-    // Best bid at or above best ask: open an episode, or close it when it ends.
+    // starts an episode when bid >= ask, ends it when that's over
     void watch_cross(Locate locate, Timestamp ts) {
         const TopOfBook t = book_.top(locate);
         const bool crossed = t.two_sided() && t.bid >= t.ask;
@@ -278,7 +277,7 @@ int main(int argc, char** argv) {
     checker.finish(hms(20, 5, 0));
     const double seconds = watch.seconds();
 
-    // group the crossed or locked episodes during market hours
+    // crossed or locked during market hours
     uint64_t at_open = 0, halted = 0, other = 0;
     std::vector<const Episode*> others;
     for (const Episode& ep : checker.episodes_) {

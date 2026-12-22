@@ -1,5 +1,5 @@
-// A separate test program with a counting operator new: the day's run must
-// not allocate (start-up may).
+// Separate program because it replaces operator new. Startup can allocate, the run
+// can't.
 #include <cstdio>
 
 #include "../src/apps/alloc_counter.hpp"

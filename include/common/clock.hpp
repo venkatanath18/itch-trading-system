@@ -10,11 +10,9 @@
 
 namespace ts {
 
-// The cycle counter, used only to measure latency. Simulated time always
-// comes from the feed's timestamps.
-//   x86-64: rdtsc, a few tenths of a nanosecond per tick.
-//   arm64:  the generic timer (cntvct_el0). On Apple Silicon it runs at
-//           24 MHz, so one tick is about 41.7 ns.
+// Cycle counter, only used to measure latency. Simulated time comes from the feed.
+//   x86-64: rdtsc
+//   arm64:  cntvct_el0, runs at 24 MHz on Apple Silicon so one tick is ~41.7 ns
 inline uint64_t read_counter() {
 #if defined(__x86_64__)
     return __rdtsc();
@@ -44,7 +42,7 @@ inline double measure_nanos_per_tick() {
     asm volatile("mrs %0, cntfrq_el0" : "=r"(freq));
     return 1e9 / static_cast<double>(freq);
 #elif defined(__x86_64__)
-    // calibrate the TSC against the steady clock over 200 ms
+    // measure the TSC rate against the steady clock for 200 ms
     auto t0 = std::chrono::steady_clock::now();
     uint64_t c0 = read_counter();
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -65,7 +63,7 @@ inline double nanos_per_tick() {
 
 inline double ticks_to_ns(double ticks) { return ticks * nanos_per_tick(); }
 
-// Wall-clock stopwatch for whole runs.
+// wall clock time for whole runs
 class Stopwatch {
 public:
     Stopwatch() : start_(std::chrono::steady_clock::now()) {}

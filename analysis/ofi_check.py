@@ -1,12 +1,11 @@
-"""Stage 5: check the C++ order-flow imbalance against the order-flow study's
-own Python code, then regress mid-price changes on OFI for a few stocks.
+"""Compares the C++ OFI with the Python code from p1-order-flow, then regresses mid
+changes on OFI for a few stocks.
 
-Run with the order-flow study's environment, from the p6 folder:
+Needs the p1 environment. From the p6 folder:
     ../p1-order-flow/.venv/bin/python analysis/ofi_check.py data/derived/12302019 \
         --p1 ../p1-order-flow --out results/ofi_check.md
 
-Inputs come from signals_export: <prefix>.tob_check.csv and
-<prefix>.intervals_1s.csv / .intervals_10s.csv.
+The input files come from signals_export.
 """
 import argparse
 import platform
@@ -22,15 +21,13 @@ OPEN_NS = (9 * 3600 + 30 * 60) * 10**9
 
 def load_p1(p1_path):
     sys.path.insert(0, str(Path(p1_path) / "src"))
-    from orderflow.ingest import ofi_contributions  # the study's code, unchanged
+    from orderflow.ingest import ofi_contributions  # straight from p1
     return ofi_contributions
 
 
 def python_ofi(rows, start, ofi_contributions):
-    """e for every change row, computed by the study's function. It is called on
-    each run of consecutive two-sided rows; the first row of a run is compared
-    with the row before it if that one was two-sided, otherwise it gets 0, like
-    the first row of a file in the study."""
+    """e for every row, using the p1 function on each stretch of two-sided rows. The
+    first row of a stretch gets 0, except row 0 if the start row was two-sided."""
     bid = rows["bid"].to_numpy().astype(np.float64)
     bid_qty = rows["bid_qty"].to_numpy().astype(np.float64)
     ask = rows["ask"].to_numpy().astype(np.float64)
@@ -56,7 +53,7 @@ def python_ofi(rows, start, ofi_contributions):
 
 
 def bucketed_window(ts, e, width_ns, buckets):
-    """Sum of e over the current bucket and the buckets-1 before it, up to each row."""
+    """Rolling sum of e over the current bucket and the ones before it."""
     ids = ts // width_ns
     cumulative = np.cumsum(e)
     first = np.searchsorted(ids, ids - buckets + 1, side="left")
@@ -65,7 +62,7 @@ def bucketed_window(ts, e, width_ns, buckets):
 
 
 def regression_rows(intervals, symbol):
-    """Market hours from 9:45 to 15:45, away from the opening and closing crosses."""
+    """9:45 to 15:45, so the opening and closing crosses are not in it."""
     d = intervals.filter(pl.col("symbol") == symbol).sort("start_ns")
     d = d.with_columns(pl.col("dmid_ticks").shift(-1).alias("dmid_next"))
     lo, hi = OPEN_NS + 15 * 60 * 10**9, OPEN_NS + 375 * 60 * 10**9
@@ -82,7 +79,7 @@ def ols(y, x, hac_lags=None):
 
 
 def r2_oos(y, y_hat):
-    """1 - SSE / sum y^2: compared with predicting no change, as in the study."""
+    """R2 against always predicting no change, same as in p1."""
     return 1.0 - np.sum((y - y_hat) ** 2) / np.sum(y ** 2)
 
 

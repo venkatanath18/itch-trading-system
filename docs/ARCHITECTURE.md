@@ -1,10 +1,8 @@
 # Architecture
 
-The design follows the public material of large HFT firms and exchanges (see
-the sources in [PROJECT_FLOW.md](PROJECT_FLOW.md)). This file says what each
-part does and the rules it follows. The choices that were marked **decide**
-were made from measurements during the build; each says what was decided,
-why, and which results file holds the numbers.
+What each part does and why it was built this way. Where there was a choice to make it
+was measured first, and the numbers are in the results file named next to it. The ideas
+come from public talks and papers, listed in [PROJECT_FLOW.md](PROJECT_FLOW.md).
 
 ## The pipeline
 
@@ -47,13 +45,12 @@ cycle counter is used only to measure latency. The strategy's formulas use
 
 - **Input:** a byte buffer. Each message is a 2-byte big-endian length
   followed by the message, whose first byte is its type.
-- **Reading the file (changed from the plan).** The plan was to `mmap` the
-  file. The day is 8.25 GB and this machine has 8 GB of memory, so the file
-  can't stay in the page cache and every 16 KB page becomes a page fault in the
-  middle of parsing. The programs read it in 256 MB chunks with `read` into one
-  reused buffer (`ChunkedReader`, `MessageSource`); the parser never waits on
-  the disk, and a message cut by a chunk boundary moves to the front of the
-  buffer. Both are measured in `results/parser.md`.
+- **Reading the file.** The plan was to `mmap` it. But the day is 8.25 GB and this
+  machine has 8 GB of memory, so the file can't stay in the page cache and every 16 KB
+  page is a page fault in the middle of parsing. Instead the programs `read` it in
+  256 MB chunks into one buffer (`ChunkedReader`, `MessageSource`). A message cut by
+  the end of a chunk is moved to the front of the buffer. Both ways are timed in
+  `results/parser.md`.
 - **Decoding:** a `switch` on the type, no virtual calls. Each field is
   `memcpy`'d out of the buffer and byte-swapped, not read by casting the buffer
   to a packed struct. Every known type's length is checked; unknown types are
@@ -84,11 +81,11 @@ stocks have stub quotes near $0.0001 and $199,999.99.
 - **Order pool:** 32-byte nodes, sized at start-up to 1.5 × the stage 1 peak,
   linked through a free list. Each node has its neighbours in the level's FIFO
   queue (32-bit indices, not pointers), its level, and an **arrival number**.
-- **Arrival number (added).** Queue position in the exchange simulator needs
+- **Arrival number.** Queue position in the exchange simulator needs
   "was this order here before ours?". Reference numbers can't answer that,
   because they aren't assigned in time order, so the book numbers orders as
   they arrive.
-- **Order lookup — decided: flat array.** A flat array of 4-byte slots indexed
+- **Order lookup: flat array.** A flat array of 4-byte slots indexed
   by reference number (1.5 GB with headroom) against an open-addressing hash
   table (16-byte slots, at most half full, backward-shift deletion). The flat
   array is much faster on this data: reference numbers that arrive together
@@ -99,7 +96,7 @@ stocks have stub quotes near $0.0001 and $199,999.99.
   advance; the flat array was kept, because a trading server has the memory
   and yesterday's profile (with headroom) gives the largest number. Numbers,
   three runs each: `results/book.md`.
-- **Price levels — decided: sorted vector.** Per side, a vector of (price,
+- **Price levels: sorted vector.** Per side, a vector of (price,
   level) sorted with the best price at the back, so activity near the best
   touches the end of the vector. The search walks the 16 levels nearest the
   best, then switches to binary search: 3% of new orders land 1,000 or more
@@ -175,7 +172,7 @@ total spread           δ_ask + δ_bid = γ σ² (T − t) + (2/γ) ln(1 + γ/k)
 - **Loss-limit kill switch:**
   - equity is cash plus each position marked at its mid; z = L − (peak − equity);
   - an order that could make the position larger in size is allowed only if
-    its worst case keeps z ≥ 0. Worst case, chosen here: it fills at its own
+    its worst case keeps z ≥ 0. The worst case used here: it fills at its own
     price, and the mid then moves m ticks against the position the side would
     have if every open order on that side filled:
     `Q × (price beyond the mid, if any) + m × tick × |position after|`;

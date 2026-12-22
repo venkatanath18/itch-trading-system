@@ -12,7 +12,7 @@ using namespace ts::itch;
 
 namespace {
 
-// Remembers the last message of each kind it was given.
+// keeps the last message of each type
 struct Recorder : NullHandler {
     SystemEvent system_event;
     StockDirectory directory;
@@ -51,7 +51,7 @@ std::vector<Byte> bytes_of(std::initializer_list<int> values) {
     return out;
 }
 
-constexpr Timestamp kTs = 0x010203040506;  // a 48-bit value with a distinct byte in each place
+constexpr Timestamp kTs = 0x010203040506;  // 48 bits, every byte different
 
 }  // namespace
 
@@ -63,8 +63,7 @@ TEST(BigEndian, Loads) {
     EXPECT_EQ(load_u64(b.data()), 0x0102030405060708u);
 }
 
-// An Add Order typed in byte by byte from the spec, so the tests don't only
-// check the Writer against itself.
+// Typed in from the spec, otherwise the tests only compare the parser with Writer.
 TEST(Parser, AddOrderFromLiteralBytes) {
     auto bytes = bytes_of({
         0x00, 0x24,                                      // length 36
@@ -190,7 +189,7 @@ TEST(Parser, Trades) {
 TEST(Parser, SkipsTypesItDoesNotNeedByLength) {
     Writer w;
     w.raw('Y', 1, kTs, std::string(9, 'x'));  // Reg SHO, 20 bytes
-    w.raw('z', 1, kTs, std::string(30, 'x')); // a type the spec doesn't define
+    w.raw('z', 1, kTs, std::string(30, 'x')); // not in the spec
     w.system_event(kTs, 'C');
     Recorder r;
     auto result = parse_all(w.bytes(), r);
@@ -200,7 +199,7 @@ TEST(Parser, SkipsTypesItDoesNotNeedByLength) {
 
 TEST(Parser, RejectsWrongLengthForKnownType) {
     Writer w;
-    w.raw('D', 1, kTs, std::string(9, 'x'));  // a delete is 19 bytes, this is 20
+    w.raw('D', 1, kTs, std::string(9, 'x'));  // 20 bytes, a delete has 19
     Recorder r;
     EXPECT_EQ(parse_all(w.bytes(), r).status, Status::BadLength);
     EXPECT_TRUE(r.types.empty());
@@ -221,9 +220,9 @@ TEST(Parser, RejectsBadSide) {
     EXPECT_EQ(parse_all(bytes, r).status, Status::BadField);
 }
 
-// Every prefix of a valid stream: the parser stops with an error inside a
-// message and never reads past the end (each prefix is copied into a buffer
-// of exactly its size, so AddressSanitizer would catch an over-read).
+// Cut a valid stream at every length. If the cut is inside a message the parser has
+// to return an error, and it can't read past the end (the copy is exactly that long,
+// so ASan would see it).
 TEST(Parser, TruncatedInputNeverReadsPastTheEnd) {
     Writer w;
     w.system_event(kTs, 'O');

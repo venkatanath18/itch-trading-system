@@ -9,8 +9,8 @@
 namespace ts {
 namespace itch {
 
-// The day's messages one at a time, read from the file in large chunks.
-// A message stays valid until the next call to next().
+// Reads the day message by message. A message is only valid until the next call
+// to next().
 class MessageSource {
 public:
     explicit MessageSource(const std::string& path, size_t chunk_bytes = size_t{256} << 20)
@@ -37,7 +37,7 @@ private:
     Cursor cursor_;
 };
 
-// The same interface over bytes already in memory (tests, synthetic days).
+// same thing for bytes in memory, used in the tests
 class BufferSource {
 public:
     BufferSource(const Byte* data, size_t size) : cursor_(data, size) {}
@@ -47,7 +47,7 @@ private:
     Cursor cursor_;
 };
 
-// Decode every message of a file and pass it to the handler.
+// runs a whole file through a handler
 template <class Handler>
 uint64_t replay_file(const std::string& path, Handler& h) {
     MessageSource source(path);

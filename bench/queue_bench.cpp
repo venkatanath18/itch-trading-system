@@ -1,13 +1,12 @@
-// Stage 9 measurement: the cost of one hop through a queue between two threads.
+// Cost of one hop through a queue between two threads.
 //
 //   queue_bench [--out results/queues.md]
 //
-// Queues: the new SPSC ring buffer, the earlier lock-free MPMC queue, the
-// earlier SPSC queue from the same file, and a ring buffer behind a std::mutex.
-//   ping-pong:  thread A sends a 64-byte message to B through one queue, B sends
-//               it back through another; one hop = round trip / 2
-//   throughput: A sends 10 million messages as fast as B takes them
-// Each test runs 5 times; the table shows the median and the spread.
+// Compares the SPSC queue with my older MPMC and SPSC queues and with a ring buffer
+// behind a mutex.
+//   ping-pong:  64 bytes to the other thread and back, one hop is half of that
+//   throughput: 10 million messages one way as fast as possible
+// 5 runs each, the table has the median and the range.
 
 #include <algorithm>
 #include <array>
@@ -46,12 +45,12 @@ namespace {
 
 struct Message {
     uint64_t seq;
-    uint64_t payload[7];  // 64 bytes in all, like a log record
+    uint64_t payload[7];  // 64 bytes in total, same as a log record
 };
 
 constexpr size_t kCapacity = 1024;
 
-// Same try_push / try_pop interface for every queue.
+// so every queue has the same push and pop
 struct NewSpsc : SpscQueue<Message, kCapacity> {
     static constexpr const char* name = "SPSC ring buffer (this project)";
     bool push(const Message& m) { return try_push(m); }
@@ -65,7 +64,7 @@ struct OldMpmc {
     bool pop(Message& m) { return q.dequeue(m); }
 };
 
-struct OldSpsc : CacheAlignedNew {  // its indices are alignas(64)
+struct OldSpsc : CacheAlignedNew {  // has alignas(64) members
     static constexpr const char* name = "SPSC queue (earlier, MPMC.cpp)";
     legacy::SPSC_queue<Message, kCapacity> q;
     bool push(const Message& m) { return q.enqueue(m); }
@@ -91,7 +90,7 @@ struct MutexQueue {
     }
 };
 
-// On macOS threads can't be pinned; ask for the performance cores instead.
+// macOS can't pin threads, ask for the performance cores
 void fast_thread(int core) {
 #if defined(__APPLE__)
     (void)core;

@@ -1,5 +1,4 @@
-// The whole system on a synthetic day: determinism, and the threaded log
-// writing exactly what the single-threaded one writes.
+// Whole system on a synthetic day: same log every run, with one thread or two.
 #include <gtest/gtest.h>
 
 #include "book_types_under_test.hpp"

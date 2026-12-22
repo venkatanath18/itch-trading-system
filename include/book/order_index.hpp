@@ -9,24 +9,21 @@ namespace ts {
 
 constexpr uint32_t kNil = 0xFFFFFFFFu;
 
-// Order reference number -> index in the order pool.
-// Two designs with the same interface; the measurements in results/book.md
-// decide between them.
+// Order ref -> index in the order pool. Two versions, timings in results/book.md.
 
-// Open addressing with linear probing, sized up front to at most half full.
-// Reference number 0 marks an empty slot (ITCH never gives an order ref 0).
-// Deletion shifts the rest of the cluster back instead of leaving tombstones,
-// so probe lengths don't grow over the day.
-// Spread = true: Fibonacci hashing scatters the keys over the table.
-// Spread = false: slot = ref mod size, so refs that arrive together sit
-// together in memory, like in the flat array, at the risk of long clusters.
+// Hash table with linear probing, at most half full. Key 0 means empty (ITCH
+// never uses ref 0). Erase shifts the cluster back, with tombstones the probes
+// would get longer during the day.
+// Spread = true: Fibonacci hashing.
+// Spread = false: ref mod size. Refs that arrive together stay close in memory,
+// but clusters can get long.
 template <bool Spread>
 class HashIndexT {
 public:
     static constexpr const char* name = Spread ? "hash table" : "hash table (ref mod size)";
 
     HashIndexT(size_t max_orders, uint64_t /*max_ref*/) {
-        size_t capacity = 1;  // the smallest power of two >= 2 * max_orders
+        size_t capacity = 1;  // next power of two >= 2 * max_orders
         shift_ = 64;          // 64 - log2(capacity)
         while (capacity < 2 * max_orders) {
             capacity *= 2;
@@ -45,7 +42,7 @@ public:
         }
     }
 
-    // False if the key is 0, already present, or the table is at its size limit.
+    // false if the key is 0 or already there, or if the table is full
     bool insert(OrderRef key, uint32_t value) {
         if (key == 0 || size_ >= max_size_) return false;
         for (size_t i = home(key);; i = (i + 1) & mask_) {
@@ -58,7 +55,7 @@ public:
         }
     }
 
-    // Removes the key and returns its value, or kNil if it isn't there.
+    // returns the removed value, or kNil if not found
     uint32_t erase(OrderRef key) {
         if (key == 0) return kNil;
         size_t i = home(key);
@@ -69,7 +66,7 @@ public:
         const uint32_t value = slots_[i].value;
         size_t hole = i;
         for (size_t j = (i + 1) & mask_; slots_[j].key != 0; j = (j + 1) & mask_) {
-            // slot j may move into the hole if its probe path passes through it
+            // j can move into the hole if its probe path goes through it
             const size_t from_home = (j - home(slots_[j].key)) & mask_;
             const size_t from_hole = (j - hole) & mask_;
             if (from_home >= from_hole) {
@@ -105,8 +102,8 @@ private:
 using HashIndex = HashIndexT<true>;
 using LocalHashIndex = HashIndexT<false>;
 
-// One slot per possible reference number. Needs the day's largest reference
-// number up front (from stage 1), and 4 bytes for every number up to it.
+// One slot for every possible ref, 4 bytes each. Needs the largest ref of the day
+// up front, day_summary finds it.
 class FlatIndex {
 public:
     static constexpr const char* name = "flat array";

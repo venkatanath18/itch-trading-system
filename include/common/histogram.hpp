@@ -7,9 +7,9 @@
 
 namespace ts {
 
-// Latency histogram with fixed storage, so recording never allocates.
-// Values below 128 are exact; above that each power of two is split into 64
-// buckets, so a reported percentile is within 1.6% of the true value.
+// Latency histogram in a fixed array, so record() never allocates.
+// Exact below 128. Above that each power of two has 64 buckets, so percentiles
+// are within 1.6%.
 class Histogram {
 public:
     void record(uint64_t value) {
@@ -25,8 +25,8 @@ public:
     uint64_t min() const { return count_ ? min_ : 0; }
     double mean() const { return count_ ? static_cast<double>(sum_) / static_cast<double>(count_) : 0.0; }
 
-    // Smallest value v such that at least fraction p of the samples are <= v
-    // (reported as the upper edge of its bucket).
+    // smallest v with at least a fraction p of the samples <= v
+    // (rounded up to the edge of its bucket)
     uint64_t percentile(double p) const {
         if (count_ == 0) return 0;
         auto target = static_cast<uint64_t>(p * static_cast<double>(count_));

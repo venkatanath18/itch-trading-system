@@ -1,8 +1,7 @@
-// A small mutation fuzzer for compilers without libFuzzer (Apple clang):
+// Small mutation fuzzer, because Apple clang comes without libFuzzer:
 //   fuzz_parser <seed dir>                run each seed once
 //   fuzz_parser --random N <seed dir>     N inputs mutated from the seeds
-// Each input is copied into a buffer of exactly its size, so AddressSanitizer
-// catches any read past the end.
+// Inputs are copied to a buffer of the exact size so ASan sees reads past the end.
 #include <dirent.h>
 
 #include <cstdint>

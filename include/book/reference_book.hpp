@@ -12,12 +12,11 @@
 
 namespace ts {
 
-// The slow book: standard containers only, written to be obviously correct.
-// Every fast component is checked against it.
-//   orders:  one std::unordered_map for the whole day (reference numbers are
-//            unique across stocks), pointing at each order's place in its queue
-//   levels:  per stock, std::map from price to level (bids highest first,
-//            asks lowest first); each level is a FIFO std::list of orders
+// Slow and simple book with standard containers. The fast books are checked
+// against this one.
+//   orders:  one unordered_map for all stocks, refs are unique across the day
+//   levels:  a std::map per side with the best price first, each level is a
+//            std::list of orders, oldest first
 class ReferenceBook {
 public:
     explicit ReferenceBook(size_t stocks = 65536) : books_(stocks) {}
@@ -34,10 +33,10 @@ public:
         return true;
     }
 
-    // E and C: shares traded; the order leaves the book when none are left
+    // E and C messages
     bool execute(OrderRef ref, Qty shares) { return reduce(ref, shares); }
 
-    // X: some shares cancelled; the order keeps its place in the queue
+    // X, the order keeps its place in the queue
     bool cancel(OrderRef ref, Qty shares) { return reduce(ref, shares); }
 
     // D
@@ -51,8 +50,8 @@ public:
         return true;
     }
 
-    // U: the old order leaves, and a new one joins the back of the queue at
-    // the new price, on the same side (the message carries no side)
+    // U: the new order goes to the back of the queue. The message has no side, it
+    // stays on the side of the old order.
     bool replace(OrderRef old_ref, OrderRef new_ref, Qty shares, Price price) {
         auto it = orders_.find(old_ref);
         if (it == orders_.end()) {
@@ -65,7 +64,7 @@ public:
         return add(locate, new_ref, side, shares, price);
     }
 
-    // The best n levels of one side, best first. Returns how many were written.
+    // copies the n best levels, returns how many
     size_t levels(Locate locate, Side side, size_t n, LevelInfo* out) const {
         const Book& b = books_[locate];
         return side == Side::Buy ? copy_levels(b.bids, n, out) : copy_levels(b.asks, n, out);
@@ -87,7 +86,7 @@ public:
 
     bool contains(OrderRef ref) const { return orders_.count(ref) != 0; }
 
-    // Where a live order rests.
+    // where an order is resting
     bool find(OrderRef ref, Locate& locate, Side& side, Price& price) const {
         auto it = orders_.find(ref);
         if (it == orders_.end()) return false;
@@ -108,9 +107,8 @@ public:
         return side == Side::Buy ? books_[locate].bids.size() : books_[locate].asks.size();
     }
 
-    // Invariants of one level: it isn't empty, its total is the sum of its
-    // orders, every order has shares and points back here. A level that
-    // doesn't exist passes.
+    // A level can't be empty, its total has to match its orders, and every order has
+    // to point back to it. If there is no such level that's fine.
     bool check_level(Locate locate, Side side, Price price, std::string* why) const {
         const Book& b = books_[locate];
         const Level* level = nullptr;
@@ -137,7 +135,7 @@ public:
         return true;
     }
 
-    // Every level of every stock, and the order count. Slow: for samples.
+    // all levels of all stocks, slow
     bool check_all(std::string* why) const {
         size_t counted = 0;
         for (size_t locate = 0; locate < books_.size(); ++locate) {
@@ -155,7 +153,7 @@ public:
         return true;
     }
 
-    // Calls f(ref, shares) for each order of a level, front of the queue first.
+    // f(ref, shares) for every order at this price, oldest first
     template <class F>
     void for_each_order(Locate locate, Side side, Price price, F f) const {
         const Book& b = books_[locate];
@@ -178,8 +176,8 @@ private:
         uint64_t shares = 0;
     };
     struct Book {
-        std::map<Price, Level, std::greater<Price>> bids;  // best (highest) first
-        std::map<Price, Level> asks;                       // best (lowest) first
+        std::map<Price, Level, std::greater<Price>> bids;  // highest first
+        std::map<Price, Level> asks;                       // lowest first
     };
     struct Where {
         Locate locate;

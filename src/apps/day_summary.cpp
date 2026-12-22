@@ -1,6 +1,5 @@
-// Stage 1: walk one ITCH day, count the messages by type, and measure what
-// the later stages need: the stocks, the peak number of live orders, the
-// order reference numbers and the price range of each stock.
+// Goes through one ITCH day, counts the messages by type and gets the numbers the
+// rest needs: stocks, peak live orders, order refs, price range of each stock.
 //
 //   day_summary <itch file> [--md5-file f] [--out results/day_summary.md]
 //               [--sizing data/derived/<day>.sizing.csv] [--global data/derived/<day>.global.txt]
@@ -35,7 +34,7 @@ struct Counts {
     double seconds = 0;
 };
 
-// Framing only: read each length, look at the type byte, move on.
+// only reads the length and the type byte
 Counts count_messages(const MappedFile& file) {
     Stopwatch watch;
     Counts c;
@@ -76,8 +75,8 @@ struct StockStats {
     Price max_traded = 0;
 };
 
-// Tracks every live order in a plain hash map: slow, but simple enough to
-// trust, and enough to size the fast book later.
+// Tracks the live orders in an unordered_map. Slow but simple, the fast book is
+// sized from this.
 class Survey : public NullHandler {
 public:
     Survey() : stocks_(65536) { live_.reserve(1 << 22); }

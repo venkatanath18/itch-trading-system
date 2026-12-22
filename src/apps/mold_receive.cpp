@@ -1,6 +1,6 @@
-// Stretch: receive the MoldUDP64 feed from mold_replay, find sequence gaps,
-// ask the re-request server for what's missing, and deliver every message in
-// order to the order book. Checks the result against the file.
+// Receives the feed from mold_replay, finds the gaps, asks for the missing messages
+// and gives everything to the order book in order. At the end it compares what it
+// got with the file.
 //
 //   mold_receive <itch file> --sizing <csv> --global <txt> [--port 31001]
 //                [--request-port 31002] [--messages 10000000] [--sender "line"]
@@ -71,7 +71,7 @@ public:
             }
             if (end_ != 0 && expected_ == end_) break;
             if (idle.seconds() > 30) throw std::runtime_error("no packets for 30 s");
-            // a gap still open after 50 ms: ask again
+            // still missing after 50 ms, ask again
             if (gap_open() && since_request_.seconds() > 0.05) request_gap();
         }
         seconds_ = clock_.seconds();
@@ -113,14 +113,14 @@ private:
             return;
         }
         if (first > expected_) {
-            // after a gap: keep the packet for later
+            // something before this packet is missing, keep it for later
             if (!held_packets_.count(first)) {
                 held_packets_.emplace(first, std::vector<Byte>(data, data + n));
                 ++held_;
             }
         } else {
             deliver(data, n, first);
-            // held packets that now follow on
+            // now the held packets that come next
             while (!held_packets_.empty() && held_packets_.begin()->first <= expected_) {
                 auto it = held_packets_.begin();
                 deliver(it->second.data(), it->second.size(), it->first);
@@ -130,8 +130,8 @@ private:
         check_gap();
     }
 
-    // Something is missing if packets are held or the session ended past us.
-    // A gap that starts somewhere new is counted and requested at once.
+    // There's a gap if we hold packets, or if the session ended past what we have.
+    // A new gap is counted and requested right away.
     void check_gap() {
         gap_open_ = !held_packets_.empty() || (end_ != 0 && expected_ < end_);
         if (gap_open_ && requested_from_ != expected_) {
@@ -160,7 +160,7 @@ private:
     void request_gap() {
         uint64_t until = end_ != 0 ? end_ : expected_ + 1;
         if (!held_packets_.empty()) until = held_packets_.begin()->first;
-        // at most 1,000 messages a request, so the answer can't flood the socket buffer
+        // max 1000 per request, a bigger answer overflows the socket buffer
         const uint64_t count = std::min<uint64_t>(until - expected_, 1000);
         if (count == 0) return;
         mold::Header req{session_, expected_, static_cast<uint16_t>(count)};
@@ -182,11 +182,11 @@ private:
     sockaddr_in request_to_{};
     mold::Session session_ = mold::make_session("");
     uint64_t expected_ = 1;  // next sequence number to deliver
-    uint64_t end_ = 0;       // from the end-of-session packet
+    uint64_t end_ = 0;       // from the end of session packet
     uint64_t requested_from_ = 0;
     bool gap_open_ = false;
     bool started_ = false;
-    std::map<uint64_t, std::vector<Byte>> held_packets_;  // arrived after a gap
+    std::map<uint64_t, std::vector<Byte>> held_packets_;  // came after a gap
     Stopwatch since_request_;
     Stopwatch clock_;
 };
@@ -213,7 +213,7 @@ int main(int argc, char** argv) {
     std::cerr << "receiver ready\n";
     r.run();
 
-    // the same messages straight from the file
+    // the same messages read from the file
     Fnv1a file_hash;
     uint64_t file_messages = 0;
     itch::MessageSource source(argv[1]);

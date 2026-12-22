@@ -11,24 +11,21 @@ namespace ts {
 
 using ResponseList = FixedList<Response, 16>;
 
-// Fills the strategy's orders against the replayed market.
+// Fills our orders against the replayed market.
 //
-// An order joins the back of its price level: every share resting there when
-// it arrives is ahead of it. Those shares leave through executions, cancels
-// and deletes, which ITCH reports order by order, so the queue position is
-// exact. The book numbers orders by arrival (FastBook seq): an order with a
-// lower number than ours is ahead, a higher one is behind.
-// Our order fills when
-//   - an execution reaches an order behind us at our price (we'd have been
-//     first), for as many shares as that execution;
-//   - the market trades through our price (an execution on our side at a
-//     worse price, or a hidden trade beyond our price): the aggressor would
-//     have hit us first, for as many shares as it traded there (a sweep shows
-//     up as several executions, which add up);
-//   - an order arrives on the other side at or through our price: it would
-//     have traded with us, up to its size.
-// Our orders are post-only: one that would cross the book when it arrives is
-// rejected. The replayed market never sees our orders (no market impact).
+// An order goes to the back of its price level, everything already there is ahead
+// of it. ITCH reports executions, cancels and deletes for each order, so the queue
+// position is exact: a lower seq than ours in the book is ahead, a higher one behind.
+//
+// We get filled when
+//   - an order behind us at our price trades, we would have been first
+//   - the market trades through our price (an execution at a worse price or a hidden
+//     trade). A sweep shows up as several executions and they add up
+//   - an order arrives on the other side at our price or through it
+// and never for more shares than the other side had.
+//
+// Post-only: an order that would cross when it arrives is rejected. The replayed
+// market doesn't see our orders, so there is no market impact.
 template <class Book>
 class ExchangeSim {
 public:
@@ -62,7 +59,7 @@ public:
                     out.push(respond(ResponseType::ReplaceReject, o, now, RejectReason::NotLive));
                     return;
                 }
-                remove(*old);  // the replacement loses the old queue position
+                remove(*old);  // loses its place in the queue
                 if (crosses(o)) {
                     out.push(respond(ResponseType::ReplaceReject, o, now, RejectReason::WouldCross));
                 } else {
@@ -76,7 +73,7 @@ public:
 
     bool watching(Locate locate) const { return watching_[locate] != 0; }
 
-    // E and C: the order at `before` traded `shares`.
+    // E and C: `before` traded `shares`
     void on_execution(const OrderView& before, Qty shares, Timestamp now, ResponseList& out) {
         for (SimOrder& s : orders_) {
             if (!s.live || s.locate != before.locate || s.side != before.side) continue;
@@ -92,7 +89,7 @@ public:
         }
     }
 
-    // X, D and the old half of U: shares left the queue without trading.
+    // X, D and the old order of a U: shares left without trading
     void on_removed(const OrderView& before, Qty shares) {
         for (SimOrder& s : orders_) {
             if (s.live && s.locate == before.locate && s.side == before.side && s.price == before.price &&
@@ -102,8 +99,8 @@ public:
         }
     }
 
-    // A, F and the new half of U: an order joined the book. If it is on the
-    // other side at or through our price, it would have traded with us.
+    // A, F and the new order of a U. If it's on the other side at our price or
+    // through it, it would have traded with us.
     void on_added(Locate locate, Side side, Price price, Qty shares, Timestamp now, ResponseList& out) {
         for (SimOrder& s : orders_) {
             if (!s.live || s.locate != locate || s.side == side || shares == 0) continue;
@@ -116,8 +113,8 @@ public:
         }
     }
 
-    // P: a trade with a hidden order. Its side is unknown, but a trade below
-    // our bid (or above our ask) would have hit us first.
+    // P: hidden trade. The side is unknown, but below our bid or above our ask it
+    // would have hit us first.
     void on_hidden_trade(Locate locate, Price price, Qty shares, Timestamp now, ResponseList& out) {
         for (SimOrder& s : orders_) {
             if (!s.live || s.locate != locate) continue;
@@ -131,7 +128,7 @@ public:
         return n;
     }
 
-    // Shares ahead of an order in its queue (for tests and reports).
+    // shares ahead of an order, for tests and reports
     uint64_t shares_ahead(uint64_t id) const {
         for (const SimOrder& s : orders_) {
             if (s.live && s.id == id) return s.ahead;
@@ -146,12 +143,12 @@ private:
         Side side = Side::Buy;
         Price price = 0;
         Qty open = 0;
-        uint64_t ahead = 0;  // shares in front of us in the queue
-        uint32_t seq = 0;    // book arrival number at the moment we joined
+        uint64_t ahead = 0;  // shares ahead of us
+        uint32_t seq = 0;    // the book's seq when we joined
         bool live = false;
     };
 
-    // a is a worse price than b for a resting order on this side
+    // is a a worse price than b on this side
     static bool worse(Side side, Price a, Price b) { return side == Side::Buy ? a < b : a > b; }
 
     bool crosses(const OrderIntent& o) const {

@@ -23,39 +23,37 @@ namespace ts {
 struct SystemConfig {
     std::vector<MarketMakerConfig> makers;
     RiskLimits risk;
-    Timestamp latency = 0;                       // one way, both directions
-    Timestamp mark_every = 60 * kNanosPerSecond; // MARK lines in the log
-    // Quote only inside market hours (Q to M) and inside this window, which
-    // keeps our orders out of the opening and closing crosses.
+    Timestamp latency = 0;                       // one way, same in both directions
+    Timestamp mark_every = 60 * kNanosPerSecond; // how often to log MARK lines
+    // only quote in this window, keeps us out of the opening and closing crosses
     Timestamp quote_from = hms(9, 31, 0);
     Timestamp quote_until = hms(15, 59, 0);
-    // When measuring, record only from here: the pre-market part of the
-    // replay warms up the caches, the branch predictors and the pools.
+    // don't record before this, pre-market is only there to warm up the caches
     Timestamp measure_from = hms(9, 30, 0);
 };
 
-// Latency of each stage in counter ticks (filled only when measuring).
+// Counter ticks spent in each stage, only filled when Measure is on.
 //   t0 before decoding, t1 after the book, t2 after the signals,
-//   t3 after the strategy, t4 after the risk checks, t5 order handed over
+//   t3 after the strategy, t4 after risk, t5 order sent
 struct StageLatency {
     Histogram book;      // t1 - t0, book messages
     Histogram signals;   // t2 - t1, book messages
-    Histogram strategy;  // t3 - t2, top-of-book changes of traded stocks
+    Histogram strategy;  // t3 - t2, when the top of a traded stock changed
     Histogram risk;      // t4 - t3, per intent
     Histogram send;      // t5 - t4, per order sent
-    Histogram to_order;  // t5 - t0, messages that led to an order
+    Histogram to_order;  // t5 - t0, messages that caused an order
     Histogram message;   // end - t0, every market message
 };
 
 struct SystemCounts {
     uint64_t market_messages = 0;
     uint64_t events = 0;
-    uint64_t orders = 0;            // new orders and replaces sent
+    uint64_t orders = 0;            // new + replace
     uint64_t cancels = 0;
     uint64_t risk_rejects = 0;
     uint64_t exchange_rejects = 0;
     uint64_t fills = 0;
-    uint64_t dropped = 0;           // in-flight queues full (should stay 0)
+    uint64_t dropped = 0;           // should stay 0
 };
 
 struct PendingResponse {
@@ -63,14 +61,12 @@ struct PendingResponse {
     Timestamp delivery = 0;
 };
 
-// The whole hot path on one thread: sequencer, feed handler, book, signals,
-// strategy, risk checks and the simulated exchange.
+// The whole system on one thread: sequencer, parser, book, signals, strategy,
+// risk checks and the simulated exchange.
 //
-// The sequencer gives every event one global number and handles events in
-// time order: market messages from the file, orders reaching the exchange,
-// and responses reaching the strategy. At equal times an order arrival goes
-// first, then a response, then a market message, so a run depends only on
-// the file and the configuration.
+// Every event gets a number and they are handled in time order. If two have the
+// same time, orders arriving at the exchange go first, then responses, then market
+// messages. So a run only depends on the file and the config.
 template <class Book, class Log, bool Measure = false>
 class TradingSystem : public itch::NullHandler {
 public:
@@ -109,7 +105,7 @@ public:
         counts_.events = seq_;
     }
 
-    // ---- market messages ---------------------------------------------------
+    // market messages
 
     void on_system_event(const itch::SystemEvent& e) {
         session_.on_system_event(e);
@@ -135,9 +131,8 @@ public:
 
     void on_executed(const itch::OrderExecuted& m) { executed(m.h.locate, m.ref, m.shares, true); }
 
-    // A non-printable C is part of a cross (opening, closing, halt): it trades
-    // at the single cross price, not in the continuous market, so it only
-    // moves our queue position.
+    // Non-printable C means it was part of a cross. That trades at the cross price
+    // and not in the continuous market, so it only moves our place in the queue.
     void on_executed_with_price(const itch::OrderExecutedWithPrice& m) {
         executed(m.h.locate, m.ref, m.shares, m.printable != 'N');
     }
@@ -173,7 +168,7 @@ public:
         if (sim_.watching(t.h.locate)) sim_.on_hidden_trade(t.h.locate, t.price, t.shares, now_, sim_out_);
     }
 
-    // ---- results -----------------------------------------------------------
+    // results
 
     const Book& book() const { return *book_; }
     const Signals& signals() const { return signals_; }
@@ -183,8 +178,7 @@ public:
     const StageLatency& latency() const { return lat_; }
     const std::vector<MarketMaker>& makers() const { return makers_; }
 
-    // Twice the mid at the end of market hours (the M event), where the
-    // model marks what is left of the inventory.
+    // 2 * mid at the close (M event), used to value the shares we still hold
     int64_t close_mid2(Locate locate) const { return static_cast<int64_t>(close_mid2_[locate]); }
 
 private:
@@ -245,7 +239,7 @@ private:
                state_[locate] == 'T';
     }
 
-    // Mark to market, ask the strategy what it wants, pass it through risk.
+    // mark to market, ask the strategy, send what it wants through risk
     void react(size_t i, bool from_market) {
         MarketMaker& mm = makers_[i];
         const Locate locate = mm.locate();
@@ -320,7 +314,7 @@ private:
         }
     }
 
-    // Log what the exchange just did and send it back to the strategy.
+    // log what the exchange did and queue its responses for the strategy
     void flush_exchange() {
         for (const Response& resp : sim_out_) {
             LogRecord r = record(log_kind(resp.type), resp.locate);
@@ -381,7 +375,7 @@ private:
     ExchangeSim<Book> sim_;
     std::vector<MarketMaker> makers_;
     std::vector<int> maker_of_;
-    std::vector<char> state_;  // trading state per stock, from H messages
+    std::vector<char> state_;  // trading state, from the H messages
     std::vector<uint64_t> close_mid2_;
     std::unique_ptr<RingQueue<PendingResponse, 4096>> responses_;
     ResponseList sim_out_;

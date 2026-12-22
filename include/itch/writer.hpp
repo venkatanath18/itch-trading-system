@@ -10,8 +10,8 @@
 namespace ts {
 namespace itch {
 
-// Builds ITCH 5.0 messages byte by byte, each with its 2-byte length prefix.
-// For tests, scenarios and fuzz seeds; it allocates, so never on the hot path.
+// Builds ITCH messages for the tests and fuzz seeds. Allocates, so not for the
+// hot path.
 class Writer {
 public:
     const std::vector<Byte>& bytes() const { return buf_; }
@@ -129,7 +129,7 @@ public:
         ch(cross_type);
     }
 
-    // Any message as raw bytes after the header, e.g. a type we don't decode.
+    // any type, body is what comes after the header
     void raw(char type, Locate locate, Timestamp ts, const std::string& body) {
         begin(type, locate, ts, static_cast<uint16_t>(11 + body.size()));
         for (char c : body) ch(c);

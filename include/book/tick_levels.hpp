@@ -9,15 +9,13 @@
 
 namespace ts {
 
-// The price levels of one side as a flat array of W tick slots around the
-// best price, with a bitmap to find the next occupied slot quickly. Prices
-// outside the window (stub quotes, orders far from the market, prices off the
-// tick grid) go to an overflow SortedLevels.
+// The levels of one side as an array of W ticks around the best price, with a
+// bitmap to find the next used slot. Prices outside the window (stub quotes, far
+// away orders, prices off the tick grid) go into a sorted overflow vector.
 //
-// Correctness never depends on where the window is: best() and for_each()
-// merge the window with the overflow. Moving the window only changes speed.
-// It moves when a new best price falls outside it, or when it empties while
-// the overflow still has levels.
+// best() and for_each() look at both, so where the window sits only matters for
+// speed. It moves when a new best price is outside of it, or when it's empty and
+// the overflow isn't.
 template <Side S, uint32_t W>
 class TickLevelsW {
     static_assert(W % 64 == 0, "W must be a whole number of bitmap words");
@@ -45,7 +43,7 @@ public:
             if (!new_best || !on_grid(p)) return overflow_.find_or_insert(p, make);
             if (overflow_.size() > 0 && !better(p, overflow_.best_price())) return overflow_.find_or_insert(p, make);
             recenter(p);
-            if (!window_slot(p, s)) return overflow_.find_or_insert(p, make);  // the window is centred on p
+            if (!window_slot(p, s)) return overflow_.find_or_insert(p, make);  // can't happen right after recenter()
         }
         if (slots_[s] != kNil) return slots_[s];
         const uint32_t level = make();
@@ -70,7 +68,7 @@ public:
         return overflow_.best();
     }
 
-    // f(level) for up to n levels, best first: a merge of the window and the overflow
+    // f(level) for the n best levels, merging window and overflow
     template <class F>
     void for_each(size_t n, F f) const {
         int s = count_ ? static_cast<int>(best_slot_) : -1;
@@ -109,7 +107,7 @@ private:
         return true;
     }
 
-    // slot a holds a better price than slot b
+    // slot a has a better price than slot b
     static bool slot_better(uint32_t a, uint32_t b) { return S == Side::Buy ? a > b : a < b; }
 
     void place(uint32_t s, uint32_t level) {
@@ -124,7 +122,7 @@ private:
         if (--count_ > 0 && s == best_slot_) best_slot_ = static_cast<uint32_t>(next_worse(static_cast<int>(s)));
     }
 
-    // next occupied slot on the worse side of s, or -1
+    // next used slot on the worse side of s, -1 if none
     int next_worse(int s) const { return S == Side::Buy ? highest_below(s) : lowest_above(s); }
 
     int highest_below(int s) const {
@@ -149,7 +147,7 @@ private:
         return -1;
     }
 
-    // Centre the window on price p, moving levels between window and overflow.
+    // Put p in the middle of the window and move levels in and out of the overflow.
     void recenter(Price p) {
         ++recenters_;
         struct Moved {
@@ -183,12 +181,12 @@ private:
         });
     }
 
-    std::vector<uint32_t> slots_;  // level index, or kNil
-    std::vector<uint64_t> bits_;   // which slots are occupied
+    std::vector<uint32_t> slots_;  // level index or kNil
+    std::vector<uint64_t> bits_;   // which slots are used
     Price base_ = 0;               // price of slot 0
-    uint32_t step_ = 1;            // price units per slot: 100 at $1 and above, else 1
-    uint32_t count_ = 0;           // occupied slots
-    uint32_t best_slot_ = 0;       // valid when count_ > 0
+    uint32_t step_ = 1;            // 100 at $1 and above, else 1
+    uint32_t count_ = 0;           // used slots
+    uint32_t best_slot_ = 0;       // only valid if count_ > 0
     SortedLevelsT<S, 16> overflow_;
     uint64_t recenters_ = 0;
 };
@@ -200,6 +198,6 @@ template <Side S>
 using TickLevels256 = TickLevelsW<S, 256>;
 
 template <Side S>
-using TickLevels64 = TickLevelsW<S, 64>;  // a small window, so tests move it often
+using TickLevels64 = TickLevelsW<S, 64>;  // tiny window so the tests move it a lot
 
 }  // namespace ts

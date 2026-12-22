@@ -30,7 +30,7 @@ MappedFile::MappedFile(const std::string& path) {
         ::madvise(p, size_, MADV_SEQUENTIAL);
         data_ = static_cast<const Byte*>(p);
     }
-    ::close(fd);  // the mapping stays valid
+    ::close(fd);  // the mapping stays
 }
 
 MappedFile::~MappedFile() {

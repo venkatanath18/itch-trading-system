@@ -11,10 +11,8 @@
 namespace ts {
 namespace itch {
 
-// ---- big-endian loads ------------------------------------------------------
-// Each field is copied out of the buffer with memcpy and byte-swapped. Casting
-// the buffer to a packed struct would make unaligned loads, break strict
-// aliasing and still leave every field big-endian.
+// memcpy + byte swap for every field. Casting to a packed struct would give
+// unaligned loads and aliasing problems, and the bytes would still be swapped.
 
 template <class T>
 inline T load_be(const Byte* p) {
@@ -43,7 +41,7 @@ inline std::array<char, N> load_chars(const Byte* p) {
 
 inline Symbol load_symbol(const Byte* p) { return Symbol{load_chars<8>(p)}; }
 
-// ---- decoders: m points at the type byte, the length is already checked ----
+// decoders: m points at the type byte, the length is already checked
 
 inline Header decode_header(const Byte* m) {
     return Header{load_char(m), load_u16(m + 1), load_u16(m + 3), load_u48(m + 5)};
@@ -121,10 +119,10 @@ inline CrossTrade decode_cross_trade(const Byte* m) {
                       load_u64(m + 31), load_char(m + 39)};
 }
 
-// ---- dispatch --------------------------------------------------------------
+// dispatch
 
-// Handlers inherit from this and hide the functions they care about. The
-// calls are resolved at compile time: no virtual functions.
+// Inherit from this and redefine the functions you need. No virtual calls, the
+// compiler knows the handler type.
 struct NullHandler {
     void on_system_event(const SystemEvent&) {}
     void on_stock_directory(const StockDirectory&) {}
@@ -137,15 +135,15 @@ struct NullHandler {
     void on_replace(const OrderReplace&) {}
     void on_trade(const Trade&) {}
     void on_cross_trade(const CrossTrade&) {}
-    // every other type, known or not, skipped by its length
+    // all other types
     void on_other(char /*type*/, const Byte* /*m*/, uint16_t /*len*/) {}
 };
 
 enum class Status : uint8_t {
     Ok,
-    Truncated,  // the buffer ends inside a message
-    BadLength,  // the length doesn't match the type, or is shorter than a header
-    BadField,   // a field holds a value the spec doesn't allow
+    Truncated,  // ends in the middle of a message
+    BadLength,  // wrong length for the type, or shorter than a header
+    BadField,   // a value the spec doesn't allow
 };
 
 inline const char* to_string(Status s) {
@@ -160,8 +158,8 @@ inline const char* to_string(Status s) {
 
 constexpr uint16_t kHeaderLength = 11;
 
-// Decode one message (m points at its type byte, len bytes are readable)
-// and call the handler.
+// Decodes one message and calls the handler. m points at the type byte and len
+// bytes are readable.
 template <class Handler>
 inline Status dispatch(const Byte* m, uint16_t len, Handler& h) {
     const char type = load_char(m);
@@ -224,7 +222,7 @@ inline Status dispatch(const Byte* m, uint16_t len, Handler& h) {
     }
 }
 
-// One framed message: a pointer to its type byte and its length.
+// one message without its length prefix
 struct RawMessage {
     const Byte* data = nullptr;
     uint16_t len = 0;
@@ -234,12 +232,12 @@ struct RawMessage {
     Timestamp timestamp() const { return load_u48(data + 5); }
 };
 
-// Walks a buffer of length-prefixed messages without copying them.
+// Goes through a buffer of length-prefixed messages without copying.
 class Cursor {
 public:
     Cursor(const Byte* data, size_t size) : data_(data), size_(size) {}
 
-    // The next message, or false at the end of the buffer or at a framing error.
+    // false at the end of the buffer or on a framing error
     bool next(RawMessage& out) {
         if (pos_ == size_ || status_ != Status::Ok) return false;
         if (size_ - pos_ < 2) {
@@ -274,11 +272,11 @@ private:
 
 struct ParseResult {
     uint64_t messages = 0;
-    size_t offset = 0;  // bytes consumed, or where the error is
+    size_t offset = 0;  // where it stopped
     Status status = Status::Ok;
 };
 
-// Decode every message in the buffer, stopping at the first error.
+// Decodes the whole buffer, stops at the first error.
 template <class Handler>
 inline ParseResult parse(const Byte* data, size_t size, Handler& h) {
     Cursor cursor(data, size);

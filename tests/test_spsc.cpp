@@ -22,7 +22,7 @@ TEST(SpscQueue, FullAndEmpty) {
     EXPECT_TRUE(q.empty());
 }
 
-// On the heap too, the two indices must not share a cache line.
+// make_unique has to keep the alignment too
 TEST(SpscQueue, HeapAllocationIsCacheAligned) {
     std::unique_ptr<SpscQueue<int, 4>> queues[8];
     for (auto& q : queues) {
@@ -31,8 +31,8 @@ TEST(SpscQueue, HeapAllocationIsCacheAligned) {
     }
 }
 
-// Two threads, a million values: everything arrives, once, in order.
-// Under ThreadSanitizer this also checks the acquire/release pairing.
+// A million values through two threads, all there and in order. With TSan it also
+// checks the memory ordering.
 TEST(SpscQueue, TwoThreadsKeepOrder) {
     auto q = std::make_unique<SpscQueue<uint64_t, 1024>>();
     constexpr uint64_t kCount = 1'000'000;

@@ -1,12 +1,11 @@
-// Stage 2 measurement: how fast the feed handler decodes the day.
+// How fast the parser gets through the day.
 //
 //   parse_bench <itch file> [--global data/derived/<day>.global.txt] [--out results/parser.md]
 //
-// 1. The whole day, read in 256 MB chunks; only the parsing of each chunk is
-//    timed, so the numbers are the parser's, not the disk's.
-// 2. The whole day through mmap, page faults included.
-// 3. Ten million messages from 10:00 parsed in their real order, shuffled, and
-//    sorted by type: the same work with different branch predictability.
+// 1. the whole day in 256 MB chunks, only the parsing is timed and not the disk
+// 2. the whole day with mmap, page faults included
+// 3. 10 million messages from 10:00 in real order, shuffled, and sorted by type, to
+//    see how much the branch predictor matters
 
 #include <algorithm>
 #include <array>
@@ -29,7 +28,7 @@ using namespace ts::itch;
 
 namespace {
 
-// Uses every decoded field the books need, so nothing is optimised away.
+// uses all the fields so the compiler can't drop the decoding
 struct Sink : NullHandler {
     uint64_t sum = 0;
     std::array<uint64_t, 256> counts{};
@@ -56,7 +55,7 @@ struct Pass {
     uint64_t sum = 0;
 };
 
-// Whole day in chunks; time only the parse of each chunk.
+// whole day in chunks, only times the parsing
 Pass chunked_pass(const std::string& path, bool decode) {
     ChunkedReader reader(path, size_t{256} << 20);
     Sink sink;
@@ -97,7 +96,7 @@ Pass mmap_pass(const std::string& path) {
     return p;
 }
 
-// Copy n messages (with their length prefixes) starting at the first one at or after `from`.
+// n messages with their length prefixes, from time `from` on
 std::vector<std::vector<Byte>> sample_messages(const std::string& path, Timestamp from, size_t n) {
     ChunkedReader reader(path, size_t{256} << 20);
     std::vector<std::vector<Byte>> out;
@@ -121,7 +120,7 @@ std::vector<Byte> concatenate(const std::vector<const std::vector<Byte>*>& messa
     return buf;
 }
 
-// Median over five runs of ns per message.
+// ns per message, median of five runs
 double ns_per_message(const std::vector<Byte>& buf, uint64_t& sum) {
     std::vector<double> runs;
     for (int i = 0; i < 5; ++i) {

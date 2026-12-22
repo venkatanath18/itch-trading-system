@@ -1,6 +1,5 @@
-// Hand-built scenarios for the exchange simulator: queue position, partial
-// fill, cancel before fill, trade-through, and an order that arrives after the
-// price has moved.
+// Simulator scenarios made by hand: queue position, partial fills, cancels, trades
+// through our price, and orders that get there too late.
 #include <gtest/gtest.h>
 
 #include "book/sorted_levels.hpp"
@@ -19,7 +18,7 @@ struct ExchangeTest : ::testing::Test {
     ResponseList out;
     uint64_t next_id = 100;
 
-    // market messages, applied the way the system applies them
+    // market messages, in the same order as TradingSystem does it
     void add(OrderRef ref, Side side, Qty shares, Price price) {
         book.add(kStock, ref, side, shares, price);
         sim.on_added(kStock, side, price, shares, 0, out);
@@ -66,8 +65,8 @@ struct ExchangeTest : ::testing::Test {
 
 }  // namespace
 
-// 500 shares rest at 10.00 when our bid arrives. Executions and a delete take
-// them away; then an execution reaches an order that joined after us.
+// 500 shares are ahead of us at 10.00. They trade or get deleted, then an order
+// behind us trades.
 TEST_F(ExchangeTest, QueuePositionAndPartialFill) {
     add(1, Side::Buy, 300, 100000);
     add(2, Side::Buy, 200, 100000);
@@ -76,14 +75,14 @@ TEST_F(ExchangeTest, QueuePositionAndPartialFill) {
     EXPECT_EQ(last().type, ResponseType::Ack);
     EXPECT_EQ(sim.shares_ahead(ours.id), 500u);
 
-    execute(1, 300);  // the front of the queue trades
+    execute(1, 300);  // front of the queue
     EXPECT_EQ(sim.shares_ahead(ours.id), 200u);
     del(2);
     EXPECT_EQ(sim.shares_ahead(ours.id), 0u);
-    EXPECT_EQ(filled(), 0u);  // first in line, but nothing has traded with us yet
+    EXPECT_EQ(filled(), 0u);  // we're first now, but nothing traded with us yet
 
-    add(4, Side::Buy, 100, 100000);  // joins behind us
-    execute(4, 60);                  // a seller reached it, so it would have reached us first
+    add(4, Side::Buy, 100, 100000);  // behind us
+    execute(4, 60);                  // would have been us
     EXPECT_EQ(last().type, ResponseType::Fill);
     EXPECT_EQ(last().qty, 60u);
     EXPECT_EQ(last().remaining, 40u);
@@ -122,7 +121,7 @@ TEST_F(ExchangeTest, CancelTooLateIsRejected) {
     add(1, Side::Buy, 100, 100000);
     add(2, Side::Sell, 100, 100100);
     OrderIntent ours = send_new(Side::Buy, 100000, 100);
-    add(3, Side::Sell, 100, 100000);  // a seller at our price: we're filled
+    add(3, Side::Sell, 100, 100000);  // sells at our price, so we're filled
     EXPECT_EQ(filled(), 100u);
     OrderIntent c = ours;
     c.type = IntentType::Cancel;
@@ -130,18 +129,17 @@ TEST_F(ExchangeTest, CancelTooLateIsRejected) {
     EXPECT_EQ(last().type, ResponseType::CancelReject);
 }
 
-// Executions on our side at a worse price than ours: the market went through
-// us, and would have taken our shares first, as many as it traded.
+// Someone trades at a worse price than ours, so they would have hit us first.
 TEST_F(ExchangeTest, TradeThroughFillsUpToTheTradedSize) {
     add(1, Side::Buy, 1000, 100000);
     add(2, Side::Buy, 500, 99900);
     add(3, Side::Sell, 500, 100100);
-    send_new(Side::Buy, 100000, 200);  // 1000 shares ahead of us
+    send_new(Side::Buy, 100000, 200);  // 1000 shares ahead
     execute(1, 1000);
-    execute(2, 120);  // a trade at 9.99, below our 10.00 bid
+    execute(2, 120);  // trade at 9.99, our bid is 10.00
     EXPECT_EQ(filled(), 120u);
     EXPECT_EQ(last().remaining, 80u);
-    execute(2, 300);  // more of the same sweep
+    execute(2, 300);  // same sweep
     EXPECT_EQ(filled(), 200u);
     EXPECT_EQ(last().remaining, 0u);
 }
@@ -150,18 +148,18 @@ TEST_F(ExchangeTest, HiddenTradeThroughOurPrice) {
     add(1, Side::Buy, 100, 100000);
     add(2, Side::Sell, 100, 100200);
     send_new(Side::Sell, 100200, 100);
-    sim.on_hidden_trade(kStock, 100100, 500, 0, out);  // inside the spread: not through us
+    sim.on_hidden_trade(kStock, 100100, 500, 0, out);  // inside the spread, doesn't get to us
     EXPECT_EQ(filled(), 0u);
-    sim.on_hidden_trade(kStock, 100300, 30, 0, out);   // above our ask, 30 shares
+    sim.on_hidden_trade(kStock, 100300, 30, 0, out);   // above our ask
     EXPECT_EQ(filled(), 30u);
 }
 
-// The bid was decided when the best ask was 10.02; by the time it arrives the
-// ask is 10.01, so a buy at 10.01 would take liquidity. Post-only: rejected.
+// The best ask was 10.02 when we decided and is 10.01 when the order gets there. A
+// buy at 10.01 would take, so post-only rejects it.
 TEST_F(ExchangeTest, OrderArrivingAfterThePriceMovedIsRejected) {
     add(1, Side::Buy, 100, 100000);
     add(2, Side::Sell, 100, 100200);
-    add(3, Side::Sell, 100, 100100);  // the price moved while our order was on its way
+    add(3, Side::Sell, 100, 100100);  // moves while our order is on its way
     send_new(Side::Buy, 100100, 100);
     EXPECT_EQ(last().type, ResponseType::Reject);
     EXPECT_EQ(last().reason, RejectReason::WouldCross);
@@ -171,7 +169,7 @@ TEST_F(ExchangeTest, OrderArrivingAfterThePriceMovedIsRejected) {
 TEST_F(ExchangeTest, SellerArrivingAtOurBidFillsUpToItsSize) {
     add(1, Side::Buy, 100, 99900);
     add(2, Side::Sell, 100, 100200);
-    send_new(Side::Buy, 100100, 300);  // a new best bid, alone at 10.01
+    send_new(Side::Buy, 100100, 300);  // new best bid
     add(3, Side::Sell, 120, 100100);
     EXPECT_EQ(filled(), 120u);
     EXPECT_EQ(last().remaining, 180u);
@@ -192,7 +190,7 @@ TEST_F(ExchangeTest, ReplaceGoesToTheBackOfTheQueue) {
     r.qty = 100;
     sim.on_order(r, 0, out);
     EXPECT_EQ(last().type, ResponseType::ReplaceAck);
-    EXPECT_EQ(sim.shares_ahead(r.id), 500u);  // now behind order 3 as well
+    EXPECT_EQ(sim.shares_ahead(r.id), 500u);  // order 3 is ahead now too
 }
 
 TEST_F(ExchangeTest, ReplaceOfAFilledOrderIsRejected) {

@@ -1,13 +1,11 @@
 #!/bin/bash
-# Reproduce every number in results/ (and so in the README) from scratch:
+# Makes everything in results/ again.
 #
-#   tools/reproduce.sh [DAY]          # DAY defaults to 12302019
+#   tools/reproduce.sh [DAY]     (default 12302019)
 #
-# Builds and tests all four configurations, downloads the day if it isn't
-# there, then runs stages 1 to 11 and the network stretch goal in order. On an
-# Apple M1 the runs take about 50 minutes once the builds are done; the
-# slowest parts are the differential test and the book timings.
-# Run it on a quiet machine: the latency numbers depend on it.
+# Builds and tests the four configurations, downloads the day if it's not there and
+# runs everything. About 50 minutes on an M1 after the build. Leave the machine alone
+# while it runs or the latency numbers are off.
 set -euo pipefail
 
 DAY=${1:-12302019}
@@ -74,7 +72,7 @@ $BIN/src/book_check "$ITCH" --out results/reference_book.md
 
 step "Stage 4: fast books against the reference, then timed"
 $BIN/src/book_diff "$ITCH" "${SIZING[@]}" --out results/book_diff.md
-# the fast designs three times each (the report shows the median and the range)
+# three runs of each fast book, the report shows the median and the range
 for rep in 1 2 3; do
     for book in hash-linear hash-sorted flat-sorted flat-linear local-hash-sorted hash-tick hash-tick256; do
         $BIN/bench/book_bench "$ITCH" --book $book "${SIZING[@]}" --csv results/raw/book_bench.csv

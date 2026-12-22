@@ -7,7 +7,7 @@
 
 namespace ts {
 
-// A read-only view of a whole file through mmap.
+// Read-only mmap of a whole file.
 class MappedFile {
 public:
     explicit MappedFile(const std::string& path);
@@ -18,8 +18,8 @@ public:
     const Byte* data() const { return data_; }
     size_t size() const { return size_; }
 
-    // Read every page once so a later pass doesn't wait on the disk
-    // (only useful when the file fits in memory).
+    // touch every page so the next pass doesn't wait for the disk
+    // (only helps if the file fits in memory)
     void touch_pages() const;
 
 private:

@@ -5,7 +5,7 @@
 
 namespace ts {
 
-// A fixed-capacity FIFO for one thread (the sequencer's in-flight queues).
+// Fixed size FIFO, for one thread only.
 template <class T, size_t N>
 class RingQueue {
     static_assert((N & (N - 1)) == 0, "N must be a power of two");

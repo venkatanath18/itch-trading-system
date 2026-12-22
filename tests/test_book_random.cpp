@@ -1,5 +1,5 @@
-// Random streams of book messages applied to the reference book and to each
-// fast book; the full state must agree after every message.
+// Random messages into the reference book and a fast book, both have to be the same
+// after every message.
 #include <gtest/gtest.h>
 
 #include <random>
@@ -37,14 +37,14 @@ TYPED_TEST(RandomBookTest, AgreesWithReferenceAfterEveryMessage) {
         const Locate locate = static_cast<Locate>(1 + pick(3));
         const uint64_t kind = pick(100);
         if (live.empty() || kind < 40) {
-            // prices around $10 in cents, with occasional far-away stub quotes and sub-dollar prices
+            // mostly around $10, sometimes a stub quote or below $1
             Price price = static_cast<Price>(100000 + 100 * pick(60));
             if (pick(50) == 0) price = static_cast<Price>(100 + pick(9900));
             if (pick(80) == 0) price = 1999999900;
             const Side side = pick(2) ? Side::Buy : Side::Sell;
             const Qty shares = static_cast<Qty>(1 + pick(500));
             OrderRef r = next_ref;
-            next_ref += 1 + pick(3);  // gaps, like ITCH
+            next_ref += 1 + pick(3);  // with gaps, like in ITCH
             ref.add(locate, r, side, shares, price);
             fast->add(locate, r, side, shares, price);
             live.push_back(r);

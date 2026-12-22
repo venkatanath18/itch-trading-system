@@ -1,18 +1,17 @@
-// Stage 6: estimate the Avellaneda-Stoikov inputs for each traded stock from
-// the day's own data, 9:45 to 15:45.
+// Estimates the Avellaneda-Stoikov parameters of each stock from the day itself,
+// 9:45 to 15:45.
 //
 //   calibrate <itch file> --sizing <csv> --global <txt> [--symbols AAPL,MSFT,INTC,CSCO]
 //             [--params data/derived/<day>.params.csv] [--out results/calibration.md]
 //
-//   sigma  standard deviation of the 1-second change of the mid, in dollars
-//          (per square root of a second, since the step is one second)
-//   k, A   from how often trades reach a distance delta from the mid within a
-//          second. A limit order delta away would fill in that second; for a
-//          Poisson rate lambda(delta), P(fill in 1 s) = 1 - exp(-lambda), so
-//          lambda(delta) = -ln(1 - P). Fit ln lambda = ln A - k delta.
-//   beta   next second's mid change (dollars) on this second's OFI (shares)
-//   gamma  chosen so one order of 100 shares moves the reservation price by
-//          one tick at mid-day: gamma = tick / (100 sigma^2 * 11,700 s)
+//   sigma  std dev of the 1 second change of the mid, in dollars
+//   k, A   count how often trades get to a distance delta from the mid within a
+//          second. For a Poisson rate P(fill in 1 s) = 1 - exp(-rate), so
+//          rate = -ln(1 - P), then fit ln rate = ln A - k delta
+//   beta   regression of the next second's mid change (dollars) on this second's
+//          OFI (shares)
+//   gamma  set so that 100 shares move the reservation price by one tick at
+//          mid-day: gamma = tick / (100 sigma^2 * 11,700 s)
 
 #include <cmath>
 #include <fstream>
@@ -36,24 +35,24 @@ namespace {
 constexpr Timestamp kFrom = hms(9, 45, 0);
 constexpr Timestamp kTo = hms(15, 45, 0);
 constexpr size_t kSeconds = (kTo - kFrom) / kNanosPerSecond;
-constexpr int kDeltas = 8;  // delta = 0.5, 1.5, ..., 7.5 ticks
+constexpr int kDeltas = 8;  // 0.5, 1.5, ..., 7.5 ticks
 
 struct Stock {
     std::string symbol;
     Locate locate = 0;
-    std::vector<int64_t> mid2_at;         // mid2 at the start of each second (-1 unknown)
-    std::vector<int64_t> ofi;             // OFI within each second
+    std::vector<int64_t> mid2_at;         // at the start of each second, -1 = unknown
+    std::vector<int64_t> ofi;             // per second
     std::vector<int64_t> low_buy_fill;    // lowest price a resting buy traded at, per second
-    std::vector<int64_t> high_sell_fill;  // highest price a resting sell traded at
+    std::vector<int64_t> high_sell_fill;  // same for sells, highest price
     int64_t mid2 = -1;
-    size_t filled_to = 0;                 // seconds whose start mid is known
+    size_t filled_to = 0;                 // seconds that have their start mid already
     double spread_sum = 0;
     uint64_t spread_n = 0;
     Price tick = 100;
 
     Stock() : mid2_at(kSeconds + 1, -1), ofi(kSeconds, 0), low_buy_fill(kSeconds, -1), high_sell_fill(kSeconds, -1) {}
 
-    // grid points up to time t take the mid that held before t
+    // seconds up to t get the mid from before t
     void advance(Timestamp t) {
         while (filled_to <= kSeconds && kFrom + filled_to * kNanosPerSecond <= t) mid2_at[filled_to++] = mid2;
     }
@@ -154,7 +153,7 @@ struct Fit {
     double prob[kDeltas] = {}, lambda[kDeltas] = {};
 };
 
-// least squares y = a + b x
+// least squares fit y = a + b x
 void ols(const std::vector<double>& x, const std::vector<double>& y, double& a, double& b, double& r2) {
     const double n = static_cast<double>(x.size());
     double mx = 0, my = 0;
@@ -193,7 +192,7 @@ Fit fit(const Stock& s) {
     f.price = static_cast<double>(s.mid2_at[kSeconds / 2]) / (2.0 * kPriceScale);
     f.spread_ticks = s.spread_n ? s.spread_sum / static_cast<double>(s.spread_n) : 0;
 
-    // fill probability at each distance, both sides pooled
+    // fill probability at each distance, buys and sells together
     std::vector<double> xs, ys;
     for (int j = 0; j < kDeltas; ++j) {
         const double delta = (j + 0.5) * tick;
@@ -217,7 +216,7 @@ Fit fit(const Stock& s) {
     f.k = -b;
     f.A = std::exp(a);
 
-    // OFI over a second against the next second's mid change
+    // OFI of one second against the mid change of the next
     std::vector<double> x, y;
     for (size_t k = 0; k + 2 <= kSeconds; ++k) {
         if (s.mid2_at[k + 1] <= 0 || s.mid2_at[k + 2] <= 0) continue;

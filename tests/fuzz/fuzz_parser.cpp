@@ -1,5 +1,5 @@
-// libFuzzer entry point for the ITCH parser: any input must give a status,
-// never a crash or a read past the end (built with ASan + UBSan).
+// Fuzz target for the parser. Whatever the input is, it has to return a status and
+// not crash or read past the end.
 #include <cstddef>
 #include <cstdint>
 

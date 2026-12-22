@@ -1,8 +1,7 @@
-// The earlier order book (order_book.cpp, June 2025), copied unchanged except:
-//   - wrapped in namespace legacy, with #pragma once, and main() removed;
-//   - find_order() added at the end of Orderbook, so the ITCH adapter can
-//     read an order's side and shares.
-// It is the baseline the new books are measured against (results/book.md).
+// My order book from June 2025 (order_book.cpp). Not changed, only put in a namespace,
+// added #pragma once, removed main(), and added find_order() at the end of Orderbook
+// because the ITCH adapter needs an order's side and shares.
+// book_bench compares it with the new books.
 #pragma once
 
 #include <map>

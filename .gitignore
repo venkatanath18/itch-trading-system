@@ -3,7 +3,7 @@ build/
 cmake-build-*/
 compile_commands.json
 
-# market data: large, and Nasdaq's (see data/README.md)
+# market data, too big and it belongs to Nasdaq
 data/*
 !data/README.md
 

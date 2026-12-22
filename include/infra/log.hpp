@@ -36,30 +36,30 @@ inline const char* to_string(LogKind k) {
     return "?";
 }
 
-// One line of the output log, fixed size so it can cross threads by copy.
+// One log line. Fixed size so it can just be copied between threads.
 struct LogRecord {
-    uint64_t seq = 0;       // sequencer number of the event
+    uint64_t seq = 0;       // event number from the sequencer
     Timestamp time = 0;     // feed time
     LogKind kind = LogKind::Session;
     char side = '-';
-    uint8_t code = 0;       // intent type, risk verdict, reject reason or session event
+    uint8_t code = 0;       // depends on kind: intent type, risk verdict, reject reason or session event
     Locate locate = 0;
     uint64_t id = 0;
     uint64_t old_id = 0;
     Price price = 0;
     Qty qty = 0;
     Qty remaining = 0;
-    int64_t value = 0;      // Mark: position; Kill: budget
-    int64_t value2 = 0;     // Mark, Kill: equity
+    int64_t value = 0;      // Mark: position, Kill: budget
+    int64_t value2 = 0;     // equity (Mark and Kill)
 };
 
 constexpr const char* kLogHeader = "seq,time,kind,locate,side,id,old_id,price,qty,remaining,code,value,value2\n";
 
-constexpr size_t kLineMax = 256;  // the longest line is about 190 characters
+constexpr size_t kLineMax = 256;  // longest line is ~190 characters
 
-// Write v in decimal, stopping at end; returns the position after the last digit.
+// Writes v in decimal without going past end, returns the new position.
 inline char* write_unsigned(char* p, const char* end, uint64_t v) {
-    char digits[20];  // the longest uint64_t, last digit first
+    char digits[20];  // enough for uint64 max, filled last digit first
     int n = 0;
     do {
         digits[n++] = static_cast<char>('0' + v % 10);
@@ -72,11 +72,10 @@ inline char* write_unsigned(char* p, const char* end, uint64_t v) {
 inline char* write_signed(char* p, const char* end, int64_t v) {
     if (v >= 0) return write_unsigned(p, end, static_cast<uint64_t>(v));
     if (p < end) *p++ = '-';
-    return write_unsigned(p, end, 0 - static_cast<uint64_t>(v));  // also right for INT64_MIN
+    return write_unsigned(p, end, 0 - static_cast<uint64_t>(v));  // INT64_MIN works too
 }
 
-// The CSV line for a record; returns its length. buf holds kLineMax bytes;
-// every write is checked against the end.
+// Formats r as a CSV line into buf (kLineMax bytes), returns the length.
 inline size_t format(const LogRecord& r, char* buf) {
     char* p = buf;
     char* const end = buf + kLineMax;
@@ -107,7 +106,7 @@ inline size_t format(const LogRecord& r, char* buf) {
     return static_cast<size_t>(p - buf);
 }
 
-// FNV-1a over every byte written, to compare whole logs cheaply.
+// FNV-1a hash of everything written, to compare two logs quickly.
 class Fnv1a {
 public:
     void update(const char* p, size_t n) {
@@ -122,7 +121,7 @@ private:
     uint64_t h_ = 0xcbf29ce484222325ull;
 };
 
-// Formats and writes the log. One instance per thread that writes.
+// Formats and writes the log. Each writing thread needs its own.
 class LogWriter {
 public:
     explicit LogWriter(const std::string& path) {
@@ -181,12 +180,12 @@ private:
     uint64_t flushes_ = 0;
 };
 
-// Single-threaded: the hot path formats into a 64 MB buffer and the file is
-// written when the buffer fills (a system call on the hot path, counted in
-// flushes()) and at the end.
+// Everything on one thread. Lines go into a 64 MB buffer that is written to the
+// file when full and at the end. A full buffer means a syscall on the hot path,
+// flushes() counts those.
 class InlineLog {
 public:
-    // takes a core like ThreadedLog, but has no second thread to pin
+    // no second thread here, core is only there to match ThreadedLog
     explicit InlineLog(const std::string& path, int /*core*/ = -1) : writer_(path) {}
     void write(const LogRecord& r) { writer_.write(r); }
     void finish() { writer_.flush(); }
@@ -200,8 +199,8 @@ private:
     LogWriter writer_;
 };
 
-// Two threads: the hot path copies each record into an SPSC queue; a second
-// thread takes them out, formats and writes them. Same bytes as InlineLog.
+// The hot path only copies the record into the queue, a second thread formats and
+// writes it. Same output as InlineLog.
 class ThreadedLog {
 public:
     explicit ThreadedLog(const std::string& path, int core = -1) : queue_(std::make_unique<Queue>()), writer_(path) {
@@ -209,7 +208,7 @@ public:
     }
     ~ThreadedLog() { finish(); }
 
-    // Never drops: if the queue is full the hot path waits (counted).
+    // waits if the queue is full, nothing gets dropped
     void write(const LogRecord& r) {
         while (!queue_->try_push(r)) ++full_waits_;
     }

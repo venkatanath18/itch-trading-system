@@ -12,8 +12,8 @@ add_app(trade)
 add_app(mold_replay)
 add_app(mold_receive)
 
-# The same program with a counting operator new: fails if the day's run
-# allocates. Not in sanitizer builds, which bring their own operator new.
+# trade with an operator new that counts, fails if the run allocates.
+# Not with sanitizers, they have their own operator new.
 if(NOT SANITIZE)
   add_executable(trade_alloc_check apps/trade.cpp apps/alloc_counter.cpp)
   target_link_libraries(trade_alloc_check PRIVATE core)

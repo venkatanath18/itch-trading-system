@@ -28,12 +28,12 @@ if(NATIVE_ARCH)
   endif()
 endif()
 
-# Warnings are errors for our own code; GoogleTest keeps its own flags.
+# only for our own code, not GoogleTest
 add_library(project_warnings INTERFACE)
 target_compile_options(project_warnings INTERFACE
   -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wnon-virtual-dtor -Werror)
 
-# Compiler, flags and build type, so every result file can name them.
+# goes into the results files
 string(TOUPPER "${CMAKE_BUILD_TYPE}" build_type_upper)
 get_directory_property(extra_options COMPILE_OPTIONS)
 string(JOIN " " BUILD_FLAGS ${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_${build_type_upper}} ${extra_options})

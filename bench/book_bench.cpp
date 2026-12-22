@@ -1,12 +1,11 @@
-// Stage 4 measurement: replay the whole day through one book, timing every
-// book message, and append a row to a CSV file.
+// Runs the day through one book, times every book message and adds a row to a CSV.
 //
 //   book_bench <itch file> --book <name> --sizing <csv> --global <txt> --csv results/raw/book_bench.csv
 //   book_bench --report results/raw/book_bench.csv --out results/book.md
 //
 // Books: reference, legacy, hash-linear, flat-linear, hash-sorted, flat-sorted,
 // local-hash-sorted, hash-tick, hash-tick256.
-// Run each in its own process, so the peak memory belongs to that book alone.
+// One book per process, otherwise the peak memory is mixed up.
 
 #include <sys/resource.h>
 
@@ -34,7 +33,7 @@ using namespace ts;
 
 namespace {
 
-// Times only the book call: the message is already decoded when t0 is taken.
+// Only times the book call, the message is decoded before t0.
 template <class Book>
 struct TimedFeed : itch::NullHandler {
     Book& book;
@@ -73,7 +72,7 @@ struct TimedFeed : itch::NullHandler {
     }
 };
 
-// The earlier book needs the stock on every call.
+// the old book needs the stock on every call
 struct TimedLegacyFeed : itch::NullHandler {
     LegacyBooks& book;
     Histogram& hist;
@@ -157,7 +156,7 @@ std::string arg_value(int argc, char** argv, const std::string& name, const std:
     return fallback;
 }
 
-// Back-to-back counter reads: the floor under every sample.
+// two counter reads in a row, every sample includes this
 double timer_overhead_ns() {
     Histogram h;
     for (int i = 0; i < 1'000'000; ++i) {
@@ -171,7 +170,7 @@ int report(const std::string& csv_path, const std::string& out_path) {
     std::ifstream in(csv_path);
     std::string line;
     std::getline(in, line);
-    std::map<std::string, std::vector<Row>> runs;  // every run of each book
+    std::map<std::string, std::vector<Row>> runs;  // all runs of each book
     while (std::getline(in, line)) {
         std::stringstream s(line);
         Row r;
@@ -186,7 +185,7 @@ int report(const std::string& csv_path, const std::string& out_path) {
         }
         runs[r.book].push_back(r);
     }
-    // each book's row is the field-by-field median of its runs
+    // median of the runs, column by column
     std::map<std::string, Row> rows;
     std::map<std::string, std::pair<double, double>> mean_range;
     for (const auto& entry : runs) {

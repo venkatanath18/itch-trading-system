@@ -1,6 +1,5 @@
-// Replaces the global operator new so a build can count allocations: the
-// trade_alloc_check program compares the count before and after the day's
-// run, which must be zero on the hot path.
+// Counts the calls to operator new. trade_alloc_check uses it to make sure the
+// day's run doesn't allocate.
 #include "alloc_counter.hpp"
 
 #include <atomic>

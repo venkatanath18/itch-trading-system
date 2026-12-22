@@ -5,9 +5,9 @@
 namespace ts {
 namespace itch {
 
-// The stages of the day, from System Event messages:
-//   O start of messages, S start of system hours, Q start of market hours,
-//   M end of market hours, E end of system hours, C end of messages.
+// Where we are in the day, from the System Event messages:
+//   O start of messages, S start of system hours, Q market open,
+//   M market close, E end of system hours, C end of messages
 class Session {
 public:
     void on_system_event(const SystemEvent& e) {
@@ -16,7 +16,7 @@ public:
         if (e.event_code == 'M') regular_ = false;
     }
 
-    // Between the Q and M events (9:30 to 16:00).
+    // between Q and M, 9:30 to 16:00
     bool regular_hours() const { return regular_; }
     char last_event() const { return last_; }
 

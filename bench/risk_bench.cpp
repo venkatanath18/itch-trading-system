@@ -1,12 +1,10 @@
-// Stage 7 measurement: what the pre-trade checks cost on the hot path.
+// What the risk checks cost.
 //
 //   risk_bench [--out results/risk.md]
 //
-// A gate with four stocks, positions, and six open orders. Replacing one of
-// them runs every check (size, collar, open orders, position over all open
-// orders on the side, message rate, loss budget) and hands the order to the
-// exchange queue. The counter ticks only every 41.7 ns on Apple Silicon, so
-// each sample times a batch of 1,000 calls.
+// Four stocks with positions and six open orders. Replacing an order goes through
+// every check and then to the exchange queue. A tick is 41.7 ns on the M1, so each
+// sample is 1000 calls.
 
 #include <algorithm>
 #include <fstream>
@@ -36,7 +34,7 @@ struct Setup {
     uint64_t next_id = 1;
 
     Setup() {
-        limits.max_messages_per_second = 2'000'000;  // with one call per microsecond, never binding
+        limits.max_messages_per_second = 2'000'000;  // high enough that it never triggers
         limits.max_open_orders = 20;
         limits.max_position = 100'000;
         for (Locate l = 1; l <= 4; ++l) signals.on_top(l, TopOfBook{1000000, 500, 1000100, 500}, 1);
@@ -106,7 +104,7 @@ int main(int argc, char** argv) {
     std::vector<Stats> fulls, earlies, marks;
     for (int round = 0; round < 5; ++round) {
         Setup s;
-        // replace each open order in turn, alternating between two prices
+        // replace the open orders one after the other, between two prices
         fulls.push_back(time_batches([&](int i) {
             const size_t k = static_cast<size_t>(i) % s.open_ids.size();
             const Locate l = static_cast<Locate>(1 + k / 2);
@@ -124,12 +122,12 @@ int main(int argc, char** argv) {
         s.drain();
         earlies.push_back(time_batches([&](int) {
             OrderIntent o = s.order(1, Side::Buy, 1000000);
-            o.qty = 1'000'000;  // too large: refused by the first check
+            o.qty = 1'000'000;  // too big, fails the first check
             rejected += s.gate->submit(o, 3) == Verdict::OrderSize;
         }));
         marks.push_back(time_batches([&](int) { s.gate->mark(4); }));
     }
-    // median over the five rounds of each statistic, with the range of the median
+    // median of the five rounds, and the range
     auto summarize = [](std::vector<Stats> v, std::string& range) {
         auto pick = [&](double Stats::*f) {
             std::vector<double> x;

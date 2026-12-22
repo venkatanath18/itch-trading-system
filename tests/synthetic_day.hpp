@@ -7,10 +7,9 @@
 #include "itch/writer.hpp"
 #include "sim/system.hpp"
 
-// A small, valid ITCH day for one stock (locate 1, around $10.00), from 9:30
-// to about 9:50 between the session events. A reference book follows the
-// stream so that new orders never cross the other side, executions take the
-// front of the best level, and some hidden trades go through the best price.
+// Made-up ITCH day for one stock (locate 1) around $10, 9:30 to about 9:50. A
+// reference book runs along so that new orders never cross and executions always
+// hit the front of the best level. Some hidden trades go through the best price.
 inline std::vector<ts::Byte> synthetic_day(uint64_t seed, int events = 20000) {
     using namespace ts;
     itch::Writer w;
@@ -48,7 +47,7 @@ inline std::vector<ts::Byte> synthetic_day(uint64_t seed, int events = 20000) {
         const Price ask = top.ask_shares ? top.ask : bid + 100;
         const uint64_t kind = pick(100);
         if (live.empty() || kind < 42) {
-            // anywhere from one tick inside the spread to three ticks behind the best
+            // one tick inside the spread to three ticks behind the best
             const Side side = pick(2) ? Side::Buy : Side::Sell;
             const Price offset = static_cast<Price>(100 * pick(4));
             Price price = side == Side::Buy ? bid + 100 - offset : ask - 100 + offset;
@@ -56,7 +55,7 @@ inline std::vector<ts::Byte> synthetic_day(uint64_t seed, int events = 20000) {
             if (side == Side::Sell && price <= bid) price = bid + 100;
             add(side, price, static_cast<Qty>(100 * (1 + pick(5))));
         } else if (kind < 62) {
-            // an aggressive order takes shares from the front of the best level
+            // trade with the front of the best level
             const Side side = pick(2) ? Side::Buy : Side::Sell;
             const Price best = side == Side::Buy ? top.bid : top.ask;
             if ((side == Side::Buy ? top.bid_shares : top.ask_shares) == 0) continue;
@@ -103,7 +102,7 @@ inline std::vector<ts::Byte> synthetic_day(uint64_t seed, int events = 20000) {
             book.replace(live[k], next_ref, shares, price);
             live[k] = next_ref++;
         } else {
-            // a hidden trade, sometimes one tick through the best price
+            // hidden trade, sometimes a tick through the best price
             const Price through = pick(2) ? bid - 100 : ask + 100;
             w.trade(1, t, static_cast<Qty>(50 + pick(150)), through, static_cast<uint64_t>(i), "TEST");
         }

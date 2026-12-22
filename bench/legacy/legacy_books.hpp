@@ -4,7 +4,7 @@
 
 #include "common/types.hpp"
 
-// The earlier code was written without this project's warning flags.
+// the old code wasn't written for these warnings
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wreorder"
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -14,10 +14,9 @@
 #include "legacy/order_book.hpp"
 #pragma GCC diagnostic pop
 
-// Adapter from ITCH book messages to the earlier order book: one
-// legacy::Orderbook per stock, prices as double dollars, which is what it
-// takes. Executions and partial cancels become volume updates, deletes become
-// cancels, and a replace is a cancel plus a new order on the same side.
+// Runs my old order book on ITCH messages: one Orderbook per stock, prices as double
+// dollars. Executions and partial cancels are volume updates, deletes are cancels, a
+// replace is a cancel and a new order on the same side.
 class LegacyBooks {
 public:
     explicit LegacyBooks(size_t stocks) : books_(stocks) {}

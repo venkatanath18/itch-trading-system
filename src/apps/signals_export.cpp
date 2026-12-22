@@ -1,10 +1,9 @@
-// Stage 5: export what the Python cross-check and the regression need.
+// Exports the data for the OFI check in Python and for the regression.
 //
 //   signals_export <itch file> --prefix data/derived/<day> [--symbols AAPL,MSFT,INTC,CSCO,AMZN]
 //                  [--check-symbol AAPL] [--check-from 09:59:50] [--check-to 11:00:00]
 //
-// Replays the day through the reference book and feeds every top-of-book
-// change to the Signals module (the code the strategy uses). Writes:
+// Uses the reference book and the same Signals class as the strategy. Writes:
 //   <prefix>.tob_check.csv      one stock's top-of-book changes for one hour,
 //                               with the C++ OFI values
 //   <prefix>.intervals_1s.csv   per stock and second of market hours: OFI,
@@ -29,13 +28,13 @@ namespace {
 constexpr Timestamp kOpen = hms(9, 30, 0);
 constexpr Timestamp kClose = hms(16, 0, 0);
 
-// OFI, depth and mid per fixed interval of market hours, for one stock.
+// OFI, depth and mid per interval, for one stock
 struct Intervals {
     Timestamp width;
     std::vector<int64_t> ofi;
     std::vector<double> depth_sum;
     std::vector<uint64_t> updates;
-    std::vector<int64_t> mid_end2;  // -1 until a change lands in the interval
+    std::vector<int64_t> mid_end2;  // -1 = nothing in this interval yet
     int64_t open_mid2 = -1;         // mid at the open
     Price tick = 100;
 
@@ -66,7 +65,7 @@ struct Intervals {
             const int64_t start = mid;
             if (mid_end2[k] >= 0) mid = mid_end2[k];
             if (updates[k] > 0) depth = depth_sum[k] / static_cast<double>(updates[k]);
-            // mid2 is twice the mid, so the change in ticks is (end - start) / (2 tick)
+            // mid2 is 2 * mid, so the change in ticks is (end - start) / (2 * tick)
             const double dmid = start < 0 ? 0.0 : static_cast<double>(mid - start) / (2.0 * tick);
             out << symbol << ',' << kOpen + k * width << ',' << ofi[k] << ',' << start << ',' << mid << ','
                 << dmid << ',' << depth << ',' << updates[k] << '\n';

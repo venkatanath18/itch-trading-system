@@ -13,7 +13,7 @@ void ThreadedLog::drain(int core) {
             continue;
         }
         if (done_.load(std::memory_order_acquire)) {
-            // the producer set done_ after its last push, so everything is visible now
+            // done_ is set after the last push, so this gets everything that's left
             while (queue_->try_pop(r)) writer_.write(r);
             return;
         }

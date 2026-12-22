@@ -1,8 +1,6 @@
-// The earlier lock-free queues (MPMC.cpp, February 2026), copied unchanged
-// except: wrapped in namespace legacy, with #pragma once and <cstdint> added,
-// and main() removed.
-// Stage 9 measures one hop through MPMC_queue against the new SPSC queue and
-// a mutex-protected queue (results/queues.md).
+// My lock-free queues from February 2026 (MPMC.cpp). Not changed, only put in a
+// namespace, added #pragma once and <cstdint>, and removed main().
+// queue_bench compares them with the new SPSC queue.
 #pragma once
 
 /*

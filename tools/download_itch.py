@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Download one day of Nasdaq TotalView-ITCH 5.0, check it and decompress it.
+"""Download one day of Nasdaq TotalView-ITCH 5.0 and decompress it.
 
     python3 tools/download_itch.py 12302019
 
-Downloads data/raw/<day>.NASDAQ_ITCH50.gz in parallel byte ranges (one
-connection to the Nasdaq server is slow), resumes if interrupted, checks the
-file and writes the decompressed day to data/itch/<day>.NASDAQ_ITCH50.
-Standard library only.
+Uses several connections because a single one to the Nasdaq server is slow. Can be
+stopped and started again. Writes data/raw/<day>.NASDAQ_ITCH50.gz and
+data/itch/<day>.NASDAQ_ITCH50.
 """
 import argparse
 import hashlib
@@ -31,8 +30,8 @@ def content_length(url):
 
 
 def fetch_part(url, fd, start, end):
-    """Download bytes [start, end] into the open file at the same offset.
-    Retries from where it stopped if the connection drops."""
+    """Download bytes [start, end] to the same place in the file. If the connection
+    drops it continues from there."""
     position = start
     attempts = 0
     while position <= end:
@@ -85,7 +84,7 @@ def download(url, path, workers):
                 return
             try:
                 fetch_part(url, fd, start, end)
-            except Exception as error:  # noqa: BLE001 - report and stop this worker
+            except Exception as error:  # noqa: BLE001
                 errors.append(error)
                 return
             with lock:
@@ -116,8 +115,7 @@ def md5_of(path):
 
 
 def nasdaq_md5(url):
-    """Nasdaq lists a .md5sum next to each file, but in Nov 2026 the server
-    answered 404 for them. Return the published hash if it can be fetched."""
+    """The published md5, if there is one. In Nov 2026 all the .md5sum links gave 404."""
     try:
         with urllib.request.urlopen(url + ".md5sum", timeout=60) as response:
             return response.read().decode().split()[0].lower()
@@ -157,7 +155,7 @@ def main():
         print(f"  md5 {md5} matches Nasdaq's .md5sum")
 
     if not os.path.exists(out_path):
-        # gzip checks the CRC-32 and length stored in the file while it decompresses
+        # gzip checks the CRC-32 while it decompresses
         print("decompressing and checking the gzip CRC-32 ...")
         tmp_path = out_path + ".tmp"
         with open(tmp_path, "wb") as out:

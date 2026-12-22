@@ -7,10 +7,10 @@
 
 namespace ts {
 
-// Reads a file in large chunks into one buffer that is reused, so the code
-// that processes the bytes never waits on the disk or takes a page fault.
-// The caller says how many bytes it used; the rest (a message cut in two by
-// the chunk boundary) moves to the front and the next read continues after it.
+// Reads a file in big chunks into one reused buffer. Not mmap, because the day
+// is bigger than the RAM and every page would fault while parsing.
+// consume() says how much was used. The rest (a message cut by the end of the
+// chunk) is moved to the front before the next read.
 class ChunkedReader {
 public:
     ChunkedReader(const std::string& path, size_t chunk_bytes);
@@ -18,8 +18,7 @@ public:
     ChunkedReader(const ChunkedReader&) = delete;
     ChunkedReader& operator=(const ChunkedReader&) = delete;
 
-    // Keep the unused tail and read up to one more chunk. False when the file
-    // has nothing left to read.
+    // keeps the unused tail and reads the next chunk, false if there's nothing left
     bool fill();
 
     const Byte* data() const { return buffer_; }

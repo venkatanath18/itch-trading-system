@@ -1,4 +1,4 @@
-// Writes a few valid ITCH streams as fuzz seeds: make_seeds <dir>
+// Writes some valid ITCH streams as fuzz seeds: make_seeds <dir>
 #include <fstream>
 #include <string>
 
